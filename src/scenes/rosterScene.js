@@ -637,9 +637,17 @@
 
     ctx.save();
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
-    ctx.fillText(`快捷穿戴 (${unequipped.length}件闲置 · 点击穿戴)`, 368, 270, 312);
+    ctx.font = 'bold 11px "PingFang SC", sans-serif';
+    ctx.fillText(`快捷穿戴 (${unequipped.length}件闲置)`, 366, 270, 148);
     ctx.restore();
+
+    App.UI.drawButton(ctx, 516, 255, 84, 22, '📜 羁绊图谱', {
+      r: 5, grad: ['#7e22ce', '#581c87'], border: '#e9d5ff', fontSize: 10,
+    }, () => App.Main.goScene('bond', { tab: 'bonds' }));
+
+    App.UI.drawButton(ctx, 604, 255, 80, 22, '⚡ 奇兵计略', {
+      r: 5, grad: ['#0369a1', '#0c4a6e'], border: '#bae6fd', fontSize: 10,
+    }, () => App.Main.goScene('bond', { tab: 'stratagems' }));
 
     App.UI.drawButton(ctx, 688, 255, 84, 22, '⚡ 一键穿装', {
       r: 5, grad: ['#16a34a', '#15803d'], border: '#fef08a', fontSize: 10,

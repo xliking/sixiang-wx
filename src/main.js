@@ -7,7 +7,7 @@
   let dirtyUntil = 0;
   let lastRenderAt = 0;
 
-  const AMBIENT_SCENES = { map: 1, wheel: 1, worldBoss: 1, demon: 1, beastDungeon: 1, hire: 1 };
+  const AMBIENT_SCENES = { map: 1, wheel: 1, worldBoss: 1, demon: 1, beastDungeon: 1, hire: 1, cityWar: 1, bazhen: 1 };
 
   function markDirty(holdMs) {
     const until = Date.now() + (holdMs != null ? holdMs : 180);
@@ -16,7 +16,7 @@
 
   // 场景 → 对应的功能开启项（后台「功能开启」配置）；未达到等级时不进入并提示
   const SCENE_FEATURE = { arena: 'arena', shop: 'shop', ingotShop: 'ingotShop', wheel: 'wheel', camp: 'camp', forge: 'forge', market: 'market', hire: 'hire', tower: 'tower',
-    challenge: 'challenge', demon: 'demon', rank: 'rank', guild: 'guild', worldBoss: 'worldBoss' };
+    challenge: 'challenge', demon: 'demon', rank: 'rank', guild: 'guild', worldBoss: 'worldBoss', bond: 'bondCodex', bazhen: 'bazhen', cityWar: 'cityWar' };
 
   function goScene(name, params) {
     if (currentScene === 'wheel' && name !== 'wheel' && App.Scenes.wheel && App.Scenes.wheel.isSpinning && App.Scenes.wheel.isSpinning()) {
@@ -123,11 +123,17 @@
       enemyKind = 'beast';
       enemyId = bId;
       enemyName = '魔.' + ((App.Config.BEASTS && App.Config.BEASTS[bId] && App.Config.BEASTS[bId].name) || '鸿蒙混沌');
-    } else if (mode === 'bazhen') {
-      title = lv.name || '武侯八阵图 · 奇策闯关';
-      subTitle = '连破五门 · 每过一门三选一武侯奇策加持全军';
+    } else if (mode === 'bazhen' || mode === 'bazhen_v2') {
+      title = lv.name || '武侯八阵图 · 深度奇策秘境';
+      subTitle = '三路破阵 · 叠加武侯奇策遗物横扫天枢';
       const passes = (lv.special && lv.special.cfg && lv.special.cfg.passes) || [];
-      enemyId = (passes[passes.length - 1] && passes[passes.length - 1].generalId) || 'zhugeliang';
+      enemyId = (lv.enemyGenerals && lv.enemyGenerals[lv.enemyGenerals.length - 1] && lv.enemyGenerals[lv.enemyGenerals.length - 1].id)
+        || (passes[passes.length - 1] && passes[passes.length - 1].generalId) || 'zhugeliang';
+    } else if (mode === 'citywar') {
+      title = lv.name || '联盟九州夺城 · 挥师破关';
+      subTitle = '击破守城驻军 · 削平城防耐久一举夺城';
+      enemyId = 'lvbu';
+      enemyName = '驻城守军';
     } else {
       title = lv.name || '征战秘境 · 奇兵破敌';
       subTitle = '整饬兵甲 · 迎战强敌';

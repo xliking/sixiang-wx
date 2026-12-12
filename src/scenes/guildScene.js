@@ -57,7 +57,8 @@
 
   function drawLobby(ctx, W) {
     const cfg = App.Config.GUILD, st = App.State.get();
-    label(ctx, '加入联盟 · 与盟友共讨联盟BOSS、兑换联盟商店', 48, 87, 'bold 15.5px "PingFang SC", serif', '#fef08a');
+    label(ctx, '加入联盟 · 与盟友夺取九州名城、共讨联盟BOSS', 44, 87, 'bold 14.5px "PingFang SC", serif', '#fef08a');
+    App.UI.drawButton(ctx, W - 524, 72, 100, 30, '⚔ 九州沙盘', { r: 7, grad: ['#dc2626', '#991b1b'], border: '#fef08a', fontSize: 12 }, () => App.Main.goScene('cityWar'));
     App.UI.drawButton(ctx, W - 418, 72, 98, 30, keyword ? '清除搜索' : '搜索联盟', { r: 7, grad: ['#0369a1', '#0c4a6e'], border: '#bae6fd', fontSize: 12 }, () => {
       if (keyword) { keyword = ''; listPage = 1; loadList(); return; }
       App.Platform.promptText('输入联盟名称关键字', (text) => { keyword = String(text || '').trim().slice(0, 8); listPage = 1; loadList(); });
@@ -279,10 +280,11 @@
     } else if (mine.guild.status !== 1) {
       drawPending(ctx, W);
     } else {
-      const tabs = [['hall', '联盟大厅'], ['members', '成员'], ['shop', '联盟商店'], ['boss', '联盟BOSS']];
-      if (mine.role >= 1) tabs.push(['applies', '入盟审批' + ((mine.applies || []).length ? `(${mine.applies.length})` : '')]);
+      const tabs = [['hall', '联盟大厅'], ['citywar', '⚔九州夺城'], ['members', '成员'], ['shop', '联盟商店'], ['boss', '联盟BOSS']];
+      if (mine.role >= 1) tabs.push(['applies', '审批' + ((mine.applies || []).length ? `(${mine.applies.length})` : '')]);
       tabs.forEach(([id, text], i) => {
-        App.UI.drawButton(ctx, 44 + i * 118, 72, 110, 30, text, { r: 7, grad: tab === id ? ['#d97706', '#92400e'] : ['#5c2c16', '#3b1d0e'], border: tab === id ? '#fef08a' : '#a16207', fontSize: 12.5 }, () => {
+        App.UI.drawButton(ctx, 42 + i * 108, 72, 102, 30, text, { r: 7, grad: id === 'citywar' ? ['#dc2626', '#991b1b'] : (tab === id ? ['#d97706', '#92400e'] : ['#5c2c16', '#3b1d0e']), border: tab === id || id === 'citywar' ? '#fef08a' : '#a16207', fontSize: 12 }, () => {
+          if (id === 'citywar') { App.Main.goScene('cityWar'); return; }
           tab = id;
           if (id === 'boss') loadBoss();
           else loadMine();

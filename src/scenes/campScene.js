@@ -23,7 +23,7 @@
     ctx.fillStyle = '#fef08a';
     ctx.font = 'bold 16px "PingFang SC", serif';
     ctx.fillText(
-      `三军演武营 · 城防后勤修筑 & 五军兵种操练（每级属性 +${Math.round(stepPct * 100)}%）`,
+      `三军演武营 · 城防军械修筑 & 五军兵种操练（每级属性 +${Math.round(stepPct * 100)}%）`,
       76, 87, W - 160
     );
     ctx.restore();
@@ -110,10 +110,27 @@
           ];
         },
       },
+      {
+        id: 'siege',
+        tag: '重型军械',
+        tagBg: '#7c2d12',
+        name: '攻城器械营',
+        spriteKey: 'prop_siege_ram',
+        lines: (lv, maxed) => {
+          const p0 = Math.round(lv * stepPct * 100), p1 = Math.round((lv + 1) * stepPct * 100);
+          const cdStep = cfg.siegeCdReducePerLv || 0.015;
+          const c0 = Math.round(lv * cdStep * 100), c1 = Math.round((lv + 1) * cdStep * 100);
+          return [
+            maxed ? `器械攻血 +${p0}%` : `攻血 +${p0}% → +${p1}%`,
+            maxed ? `打造减CD -${c0}%` : `减CD -${c0}% → -${c1}%`,
+            '冲车 · 投石车 · 拒马桩',
+          ];
+        },
+      },
     ];
 
     const fGap = 8;
-    const fcw = Math.floor((innerW - (fortEntries.length - 1) * fGap) / fortEntries.length); // 221
+    const fcw = Math.floor((innerW - (fortEntries.length - 1) * fGap) / fortEntries.length); // 175
     const fy = 114, fch = 184;
 
     fortEntries.forEach((entry, i) => {
@@ -123,11 +140,11 @@
       const cost = (cfg.goldBase || 500) + lv * (cfg.goldStep || 300);
 
       App.UI.drawPanel(ctx, x, fy, fcw, fch, {
-        r: 11, bg: '#fef3c7', border: '#b45309', lineWidth: 2,
+        r: 11, bg: entry.id === 'siege' ? '#ffedd5' : '#fef3c7', border: entry.id === 'siege' ? '#ea580c' : '#b45309', lineWidth: 2,
       });
 
       // 左侧建筑原画框
-      const artX = x + 8, artY = fy + 10, artW = 80, artH = 112;
+      const artX = x + 6, artY = fy + 10, artW = 58, artH = 112;
       App.UI.roundRect(ctx, artX, artY, artW, artH, 8);
       ctx.fillStyle = 'rgba(120, 53, 15, 0.11)';
       ctx.fill();
@@ -136,42 +153,40 @@
       if (spr) {
         const sw = spr.naturalWidth || spr.width || 80;
         const sh = spr.naturalHeight || spr.height || 80;
-        const sc = Math.min((artW - 10) / sw, (artH - 26) / sh);
+        const sc = Math.min((artW - 6) / sw, (artH - 26) / sh);
         const dw = sw * sc, dh = sh * sc;
         ctx.drawImage(spr, artX + (artW - dw) / 2, artY + 20 + (artH - 24 - dh) / 2, dw, dh);
       }
 
       // 顶部类别小角标
       ctx.save();
-      App.UI.roundRect(ctx, artX + 4, artY + 4, 54, 16, 5);
+      App.UI.roundRect(ctx, artX + 2, artY + 4, artW - 4, 15, 4);
       ctx.fillStyle = entry.tagBg;
       ctx.fill();
       ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 9.5px "PingFang SC", sans-serif';
+      ctx.font = 'bold 8.8px "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(entry.tag, artX + 31, artY + 12.5);
+      ctx.fillText(entry.tag, artX + artW / 2, artY + 11.8);
       ctx.restore();
 
       // 右侧建筑属性详情
-      const tx = artX + artW + 8;
-      const maxTW = fcw - (artW + 22);
+      const tx = artX + artW + 6;
+      const maxTW = fcw - (artW + 16);
       ctx.save();
       ctx.textAlign = 'left';
       ctx.fillStyle = '#451a03';
-      ctx.font = 'bold 14.5px "PingFang SC", serif';
+      ctx.font = 'bold 13.5px "PingFang SC", serif';
       ctx.fillText(entry.name, tx, fy + 27, maxTW);
 
       ctx.fillStyle = '#9a3412';
-      ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+      ctx.font = 'bold 11px "PingFang SC", sans-serif';
       ctx.fillText(`Lv.${lv} / ${maxLv}`, tx, fy + 46, maxTW);
 
       const statLines = entry.lines(lv, maxed);
       statLines.forEach((ln, k) => {
-        ctx.fillStyle = k === 2 && (entry.id === 'base' || entry.id === 'lumber' || entry.id === 'granary') ? '#78350f' : '#57301a';
-        ctx.font = k === 2 && (entry.id === 'base' || entry.id === 'lumber' || entry.id === 'granary')
-          ? '10px "PingFang SC", sans-serif'
-          : 'bold 10.8px "PingFang SC", sans-serif';
+        ctx.fillStyle = k === 2 ? '#78350f' : '#57301a';
+        ctx.font = k === 2 ? '9.8px "PingFang SC", sans-serif' : 'bold 10.2px "PingFang SC", sans-serif';
         ctx.fillText(ln, tx, fy + 69 + k * 21, maxTW);
       });
       ctx.restore();
@@ -182,20 +197,20 @@
           r: 9, grad: ['#b45309', '#78350f'], border: '#fef08a', fontSize: 13, disabled: true,
         }, () => {});
       } else {
-        App.UI.drawButton(ctx, x + 8, fy + fch - 50, 133, 42, '修筑升级', {
+        App.UI.drawButton(ctx, x + 8, fy + fch - 50, 101, 42, '修筑升级', {
           r: 9,
           grad: ['#b45309', '#78350f'],
           border: '#fef08a',
-          fontSize: 12.5,
-          subText: `${cost} 铜钱`,
+          fontSize: 12,
+          subText: `${cost}铜钱`,
           disabled: App.State.isBusy(),
         }, () => App.State.upgradeTroop(entry.id, 1));
-        App.UI.drawButton(ctx, x + 145, fy + fch - 50, fcw - 153, 42, '⚡+5级', {
+        App.UI.drawButton(ctx, x + 113, fy + fch - 50, fcw - 121, 42, '⚡+5级', {
           r: 9,
           grad: ['#ea580c', '#9a3412'],
           border: '#fde68a',
-          fontSize: 12,
-          subText: '连筑省心',
+          fontSize: 11.5,
+          subText: '连筑',
           disabled: App.State.isBusy(),
         }, () => App.State.upgradeTroop(entry.id, 5));
       }

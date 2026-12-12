@@ -1205,18 +1205,29 @@
     ctx.font = 'bold 11px "PingFang SC", sans-serif';
     ctx.fillText(`英雄战力 ${heroPower} · 军团总战力 ${App.State.getTeamPower()} (${deployIds.length}/${maxDep}将)`, mx + 188, my + 20, 386);
 
-    const facBondStr = lb.activeFaction ? `★${lb.activeFaction.name || lb.activeFaction.label}` : '同阵营3人激活共鸣';
+    const facBondStr = lb.activeFaction ? `★${lb.activeFaction.name || lb.activeFaction.label}` : '同阵营3人共鸣';
+    const fsBondStr = (lb.activeFourSymbols && lb.activeFourSymbols.length)
+      ? `四象:${lb.activeFourSymbols.map((s) => s.shortName).join('/')}`
+      : '四象2灵共鸣';
     const heroBondStr = (lb.activeBonds && lb.activeBonds.length)
-      ? `羁绊：${lb.activeBonds.map((b) => '【' + b.name + '】').join('')}`
-      : '同阵名将激活宿命羁绊';
-    ctx.fillStyle = (lb.activeFaction || (lb.activeBonds && lb.activeBonds.length)) ? '#86efac' : '#fed7aa';
-    ctx.font = 'bold 10px "PingFang SC", sans-serif';
-    ctx.fillText(`${facBondStr}  |  ${heroBondStr}`, mx + 188, my + 36, 386);
+      ? `羁绊:${lb.activeBonds.map((b) => '【' + b.name + '】').join('')}`
+      : '名将宿命羁绊';
+    ctx.fillStyle = (lb.activeFaction || (lb.activeFourSymbols && lb.activeFourSymbols.length) || (lb.activeBonds && lb.activeBonds.length)) ? '#86efac' : '#fed7aa';
+    ctx.font = 'bold 9.8px "PingFang SC", sans-serif';
+    ctx.fillText(`${facBondStr} | ${fsBondStr} | ${heroBondStr}`, mx + 188, my + 36, 306);
     ctx.restore();
 
+    // 羁绊说明图谱与奇兵计略卡快捷入口
+    App.UI.drawButton(ctx, mx + mw - 422, my + 13, 108, 30, '📜 羁绊与计略谱', {
+      r: 7, grad: ['#7e22ce', '#4c1d95'], border: '#e9d5ff', fontSize: 10.5,
+    }, () => {
+      showDeployModal = false;
+      App.Main.goScene('bond');
+    });
+
     // 一键最强上阵按钮（含已租用的在期佣将！）
-    App.UI.drawButton(ctx, mx + mw - 322, my + 13, 118, 30, '一键最强上阵', {
-      r: 7, grad: ['#c86d19', '#85420e'], border: '#fde68a', fontSize: 11,
+    App.UI.drawButton(ctx, mx + mw - 308, my + 13, 108, 30, '一键最强上阵', {
+      r: 7, grad: ['#c86d19', '#85420e'], border: '#fde68a', fontSize: 10.5,
     }, () => {
       const ownedIds = (App.State.getDeployableGeneralIds ? App.State.getDeployableGeneralIds() : Object.keys(st.ownedGenerals || {})).filter((id) => App.Config.GENERALS[id]);
       if (!ownedIds.length) return;

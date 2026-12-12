@@ -3,8 +3,51 @@
   let battle = null;
   let showStatsModal = false;
 
-  const BACK = { arena: 'arena', beast: 'beastDungeon', demon: 'demon', tower: 'tower', city: 'map' };
+  const BACK = { arena: 'arena', beast: 'beastDungeon', demon: 'demon', tower: 'tower', city: 'map', bazhen_v2: 'bazhen', citywar: 'cityWar' };
   const backOf = (b) => b.backScene || BACK[b.mode] || 'challenge';
+
+  function drawWeatherAmbient(ctx, weather, W, H, time) {
+    if (!weather || !weather.particle) return;
+    const pType = weather.particle;
+    const t = time || 0;
+    ctx.save();
+    for (let i = 0; i < 20; i++) {
+      const seed = i * 97.3;
+      const sx = ((seed * 13 + t * (pType === 'snow' ? 42 : (pType === 'mist' ? 18 : 115))) % (W + 80)) - 40;
+      const sy = 56 + ((seed * 7 + t * (pType === 'ember' ? -36 : (pType === 'rain' ? 155 : 28)) + 3600) % 345);
+      if (pType === 'rain') {
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.28)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx - 6, sy + 14);
+        ctx.stroke();
+      } else if (pType === 'snow') {
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.8 + (i % 3) * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (pType === 'ember') {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(251, 146, 60, 0.48)' : 'rgba(253, 224, 71, 0.42)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.6 + (i % 2) * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (pType === 'mist') {
+        ctx.fillStyle = 'rgba(153, 246, 228, 0.05)';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, 48, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = pType === 'sand' ? 'rgba(251, 191, 36, 0.24)' : 'rgba(254, 240, 138, 0.20)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + 18, sy + 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
 
   // ★ 关卡标题牌右侧嵌入式【轮次小圆圈进度环】（如 1/3、4/6、3/3，直观呈现波次推进！）
   function drawRoundProgressCircle(ctx, cx, cy, r, curRound, totalRounds) {
@@ -490,6 +533,39 @@
         });
         subBannerY += 26;
       }
+
+      // ★ 战场天时地形 & 已激活四象流派/宿命羁绊实时总览条（点击可弹出完整加持说明！）
+      drawWeatherAmbient(ctx, battle.weather, W, H, time);
+      if (battle.weather || (battle.activeFourSymbols && battle.activeFourSymbols.length) || (battle.activeBonds && battle.activeBonds.length)) {
+        const parts = [];
+        if (battle.weather) parts.push(`天时【${battle.weather.name}】`);
+        if (battle.activeFourSymbols && battle.activeFourSymbols.length) {
+          parts.push(`四象【${battle.activeFourSymbols.map((s) => s.shortName + (s.isFull ? '·大成' : '')).join('/')}】`);
+        }
+        if (battle.activeBonds && battle.activeBonds.length) {
+          parts.push(`羁绊【${battle.activeBonds.slice(0, 2).map((b) => b.name).join('·')}${battle.activeBonds.length > 2 ? '等' + battle.activeBonds.length + '组' : ''}】`);
+        }
+        if (battle.mode === 'bazhen_v2' && battle.chosenStratagems && battle.chosenStratagems.length) {
+          parts.push(`奇策×${battle.chosenStratagems.length}`);
+        }
+        const infoTxt = parts.join('  |  ');
+        const infoCol = (battle.weather && battle.weather.color) || '#fde047';
+        const pillBox = drawFittedBannerPill(ctx, W / 2, subBannerY, 22, infoTxt, {
+          maxW: W - 44,
+          minW: 240,
+          fontSize: 10.2,
+          bg: 'rgba(18, 12, 8, 0.82)',
+          border: infoCol,
+          color: '#fef3c7',
+        });
+        App.UI.addHit(pillBox.x, subBannerY, pillBox.w, 22, () => {
+          const wDesc = battle.weather ? `${battle.weather.name}（${battle.weather.desc}）` : '';
+          const fsDesc = (battle.activeFourSymbols || []).map((s) => s.shortName).join('、');
+          const bDesc = (battle.activeBonds || []).map((b) => b.name).join('、');
+          App.UI.showToast(`${wDesc}${fsDesc ? ' · 四象:' + fsDesc : ''}${bDesc ? ' · 羁绊:' + bDesc : ''}`, '#fde047');
+        });
+        subBannerY += 25;
+      }
     }
 
     if (battle.status === 'victory' && battle.lootText) {
@@ -504,7 +580,68 @@
       });
     }
 
-    // 3. 三军指令按钮 + 自动大招开关 + 随军圣兽战况与手动/自动御兽盘
+    // 3. 宿命【合击无双技】实时蓄力与施放金匾 + 三军指令按钮 + 自动大招开关
+    const comboStatus = App.BattleEngine.getActiveComboStatus ? App.BattleEngine.getActiveComboStatus(battle) : null;
+    if (comboStatus && comboStatus.skill) {
+      const cSk = comboStatus.skill;
+      const cx0 = 14, cy0 = 342, cw0 = 340, ch0 = 32;
+      const cReady = comboStatus.canCast;
+      const gRatio = Math.max(0, Math.min(1, comboStatus.gauge / Math.max(1, comboStatus.maxGauge)));
+      const pulse = cReady ? (0.75 + 0.25 * Math.sin((time || 0) * 8)) : 1;
+
+      App.UI.drawPanel(ctx, cx0, cy0, cw0, ch0, {
+        r: 8,
+        bg: !comboStatus.hasAlivePair
+          ? 'rgba(30, 27, 26, 0.85)'
+          : (cReady ? 'rgba(136, 19, 55, 0.96)' : 'rgba(28, 14, 9, 0.90)'),
+        border: cReady ? '#fef08a' : (cSk.color || '#f59e0b'),
+        lineWidth: cReady ? 2.4 : 1.4,
+      });
+
+      const gIds = (cSk.generals || []).slice(0, 2);
+      gIds.forEach((gid, gi) => {
+        App.Portraits.drawGeneralPortrait(ctx, gid, cx0 + 5 + gi * 25, cy0 + 4, 24, {
+          radius: 5,
+          border: cReady ? '#fde047' : '#a16207',
+          lineWidth: 1.2,
+        });
+      });
+
+      const tx0 = cx0 + 58;
+      const tw0 = cw0 - 65;
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = cReady ? '#fef08a' : '#fed7aa';
+      ctx.font = 'bold 10.2px "PingFang SC", sans-serif';
+      const multiTag = comboStatus.totalActiveCombos > 1 ? `[轮换${comboStatus.totalActiveCombos}式]` : '';
+      ctx.fillText(
+        cReady ? `✦ 合击 · ${cSk.name}${multiTag}（点击释放!）` : `合击${multiTag} · ${cSk.name}`,
+        tx0, cy0 + 13.5, tw0 - (cReady ? 4 : 58)
+      );
+      if (!cReady) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = !comboStatus.hasAlivePair ? '#fca5a5' : (comboStatus.cdLeft > 0 ? '#fbbf24' : '#86efac');
+        ctx.font = 'bold 9.2px "PingFang SC", sans-serif';
+        const stTxt = !comboStatus.hasAlivePair
+          ? '搭档阵亡'
+          : (comboStatus.cdLeft > 0 ? `冷却${Math.ceil(comboStatus.cdLeft)}s` : `${Math.floor(comboStatus.gauge)}%`);
+        ctx.fillText(stTxt, cx0 + cw0 - 6, cy0 + 13.5);
+      }
+      ctx.restore();
+
+      App.UI.drawBar(
+        ctx, tx0, cy0 + 20, tw0, 6,
+        cReady ? 1 : gRatio,
+        cReady ? '#fef08a' : (cSk.color || '#f97316'),
+        'rgba(0,0,0,0.70)'
+      );
+
+      if (battle.status === 'fighting' && App.BattleEngine.castPlayerComboSkill) {
+        App.UI.addHit(cx0, cy0, cw0, ch0, () => App.BattleEngine.castPlayerComboSkill(battle));
+      }
+    }
+
     const orderY = 380;
     [
       { id: 'hold', label: '武将待命' },
@@ -528,11 +665,11 @@
     });
 
     const autoUltOn = !!battle.autoSkill;
-    App.UI.drawButton(ctx, 268, orderY, 92, 30, autoUltOn ? '⚡自动大招:开' : '⚡自动大招:关', {
+    App.UI.drawButton(ctx, 266, orderY, 88, 30, autoUltOn ? '⚡自动大招:开' : '⚡自动大招:关', {
       r: 7,
       grad: autoUltOn ? ['#15803d', '#14532d'] : ['#44403c', '#292524'],
       border: autoUltOn ? '#86efac' : '#94a3b8',
-      fontSize: 10,
+      fontSize: 9.8,
     }, () => {
       const next = App.BattleEngine.toggleAutoSkill ? App.BattleEngine.toggleAutoSkill(battle) : (battle.autoSkill = !battle.autoSkill);
       App.UI.showToast(next ? '已开启【名将自动大招】（满怒自动择机施放）' : '已切换【名将手动大招】', next ? '#4ade80' : '#fde047');
@@ -541,7 +678,7 @@
     if (battle.playerBeastUnit) {
       const bu = battle.playerBeastUnit;
       const bCfg = bu.beastCfg || App.Config.BEASTS[bu.id] || {};
-      const bx = 368, by = 376, bw = 236, bh = 36;
+      const bx = 360, by = 376, bw = 186, bh = 36;
       const bReady = bu.alive && (bu.rage || 0) >= 100 && battle.status === 'fighting';
       App.UI.drawPanel(ctx, bx, by, bw, bh, {
         r: 9,
@@ -557,30 +694,75 @@
       ctx.save();
       ctx.textAlign = 'left';
       ctx.fillStyle = bReady ? '#fef08a' : (bCfg.glow || '#bae6fd');
-      ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-      ctx.fillText(`${bu.name}`, bx + 38, by + 15, 86);
+      ctx.font = 'bold 10px "PingFang SC", sans-serif';
+      ctx.fillText(`${bu.name}`, bx + 36, by + 15, 68);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = !bu.alive ? '#fca5a5' : (bReady ? '#fde047' : '#e2e8f0');
-      ctx.font = 'bold 9.5px "PingFang SC", sans-serif';
+      ctx.font = 'bold 9px "PingFang SC", sans-serif';
       const bTag = !bu.alive
         ? '已退场'
-        : (bReady ? '✦满怒点此降临!' : `${battle.autoBeast !== false ? '自动' : '手动'}·怒${Math.floor(bu.rage || 0)}%`);
-      ctx.fillText(bTag, bx + bw - 8, by + 15);
+        : (bReady ? '✦满怒降临!' : `怒${Math.floor(bu.rage || 0)}%`);
+      ctx.fillText(bTag, bx + bw - 6, by + 15);
       ctx.restore();
 
-      App.UI.drawBar(ctx, bx + 38, by + 20, 92, 5, bu.alive ? (bu.hp / Math.max(1, bu.maxHp)) : 0, '#22c55e', 'rgba(0,0,0,0.65)');
-      App.UI.drawBar(ctx, bx + 136, by + 20, bw - 144, 5, bu.alive ? Math.min(1, (bu.rage || 0) / 100) : 0, bReady ? '#fef08a' : '#38bdf8', 'rgba(0,0,0,0.65)');
+      App.UI.drawBar(ctx, bx + 36, by + 21, 70, 5, bu.alive ? (bu.hp / Math.max(1, bu.maxHp)) : 0, '#22c55e', 'rgba(0,0,0,0.65)');
+      App.UI.drawBar(ctx, bx + 110, by + 21, bw - 117, 5, bu.alive ? Math.min(1, (bu.rage || 0) / 100) : 0, bReady ? '#fef08a' : '#38bdf8', 'rgba(0,0,0,0.65)');
 
       if (battle.status === 'fighting' && bu.alive && App.BattleEngine.triggerPlayerBeastSkill) {
         App.UI.addHit(bx, by, bw, bh, () => App.BattleEngine.triggerPlayerBeastSkill(battle));
       }
     }
 
+    // ★ 3A+. 主公【奇兵计略盘】（加宽加高触控面积，手机拇指轻松点按！）
+    if (battle.stratagemState && battle.stratagemState.cards && battle.stratagemState.cards.length > 0) {
+      const stS = battle.stratagemState;
+      const sx0 = 544, sy0 = 370, sw0 = 200, sh0 = 44;
+      App.UI.drawPanel(ctx, sx0, sy0, sw0, sh0, {
+        r: 9, bg: 'rgba(26, 15, 9, 0.92)', border: '#d97706', lineWidth: 1.5,
+      });
+      const eRatio = Math.max(0, Math.min(1, (stS.energy || 0) / Math.max(1, stS.maxEnergy || 100)));
+      App.UI.drawBar(ctx, sx0 + 6, sy0 + 4, sw0 - 12, 5, eRatio, '#fbbf24', 'rgba(0,0,0,0.72)');
+
+      const cards = stS.cards.slice(0, 2);
+      const cw = cards.length === 1 ? (sw0 - 12) : 92;
+      cards.forEach((sc, cIdx) => {
+        const cx0 = sx0 + 6 + cIdx * (cw + 4);
+        const cy0 = sy0 + 12;
+        const ch0 = 28;
+        const cdOn = (sc.cdLeft || 0) > 0;
+        const enough = !cdOn && (stS.energy || 0) >= (sc.cost || 35) && battle.status === 'fighting';
+        const hasSyn = !!(battle.weather && sc.synergyWeather && battle.weather.id === sc.synergyWeather);
+
+        ctx.save();
+        App.UI.roundRect(ctx, cx0, cy0, cw, ch0, 6);
+        ctx.fillStyle = enough ? (sc.bg || '#7c2d12') : 'rgba(41, 37, 36, 0.92)';
+        ctx.fill();
+        ctx.strokeStyle = enough ? (hasSyn ? '#fef08a' : (sc.color || '#fbbf24')) : '#57534e';
+        ctx.lineWidth = enough ? 1.6 : 1.1;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = enough ? '#fef08a' : (cdOn ? '#fca5a5' : '#a8a29e');
+        ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
+        const shortName = (sc.name || '').slice(0, 4);
+        const labelTxt = cdOn
+          ? `${shortName} ${Math.ceil(sc.cdLeft)}s`
+          : `${hasSyn ? '★' : ''}${shortName}(${sc.cost})`;
+        ctx.fillText(labelTxt, cx0 + cw / 2, cy0 + ch0 / 2 + 0.5, cw - 6);
+        ctx.restore();
+
+        if (battle.status === 'fighting' && App.BattleEngine.castPlayerStratagem) {
+          App.UI.addHit(cx0 - 2, cy0 - 3, cw + 4, ch0 + 6, () => App.BattleEngine.castPlayerStratagem(battle, cIdx));
+        }
+      });
+    }
+
     // ★ 3B. 右下小地图正上方：专属【镇军法宝】对战实时灵盘（展示出战法宝真身图标、强化等级与神威蓄力条！）
     if (battle.playerArtifact) {
       const pa = battle.playerArtifact;
-      const ax = 724, ay = 376, aw = 224, ah = 36;
+      const ax = 748, ay = 376, aw = 200, ah = 36;
       const charge = pa.pulseInterval > 0 ? Math.max(0, Math.min(1, 1 - (pa.pulseTimer || 0) / pa.pulseInterval)) : 0;
       const flaring = (pa.castFlash || 0) > 0.15;
 
@@ -608,16 +790,16 @@
 
       ctx.textAlign = 'left';
       ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 10.8px "PingFang SC", sans-serif';
-      ctx.fillText(`法宝·${pa.name.slice(0, 6)} Lv.${pa.lv}`, ax + 39, ay + 15.5, aw - 92);
+      ctx.font = 'bold 10px "PingFang SC", sans-serif';
+      ctx.fillText(`${pa.name.slice(0, 5)} Lv.${pa.lv}`, ax + 37, ay + 15.5, aw - 88);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = flaring ? '#ffffff' : pa.subColor;
-      ctx.font = 'bold 9.5px "PingFang SC", sans-serif';
-      ctx.fillText(flaring ? '✦神威爆发!' : `神威 ${Math.round(charge * 100)}%`, ax + aw - 8, ay + 15.5);
+      ctx.font = 'bold 9px "PingFang SC", sans-serif';
+      ctx.fillText(flaring ? '✦神威爆发!' : `神威 ${Math.round(charge * 100)}%`, ax + aw - 6, ay + 15.5);
       ctx.restore();
 
-      App.UI.drawBar(ctx, ax + 39, ay + 22, aw - 47, 7, flaring ? 1 : charge, flaring ? '#fef08a' : pa.color, 'rgba(0,0,0,0.65)');
+      App.UI.drawBar(ctx, ax + 37, ay + 22, aw - 44, 7, flaring ? 1 : charge, flaring ? '#fef08a' : pa.color, 'rgba(0,0,0,0.65)');
 
       App.UI.addHit(ax, ay, aw, ah, () => {
         App.UI.showToast(`镇军法宝【${pa.name} Lv.${pa.lv}】出战中！本命光环生效，每 ${pa.pulseInterval.toFixed(1)} 秒降下法宝神威轰击敌阵！`, '#fde047');
@@ -636,16 +818,18 @@
       ctx.restore();
     }
 
-    // 4. 底部总控台
+    // 4. 底部总控台（八阵图2.0有借将助战时自适应支持 6 将位！）
     App.UI.drawPanel(ctx, 0, 418, W, 122, { r: 0, bg: '#e8d4a6', border: '#6b3417', lineWidth: 3 });
 
     const pGens = battle.units.filter((u) => u.side === 'player' && u.kind === 'general');
-    const genSlotW = noTroops ? 80 : 68;
-    const genSlotStep = noTroops ? 92 : 74;
-    const genStartX = noTroops ? 16 : 10;
-    const portSize = noTroops ? 54 : 52;
-    const barW = genSlotW - 12;
-    for (let slotIdx = 0; slotIdx < 5; slotIdx++) {
+    const slotTotal = Math.max(5, pGens.length);
+    const hasSix = slotTotal >= 6 && !noTroops;
+    const genSlotW = noTroops ? (slotTotal >= 6 ? 72 : 80) : (hasSix ? 57 : 68);
+    const genSlotStep = noTroops ? (slotTotal >= 6 ? 80 : 92) : (hasSix ? 61 : 74);
+    const genStartX = noTroops ? 14 : 10;
+    const portSize = noTroops ? 52 : (hasSix ? 46 : 52);
+    const barW = genSlotW - 10;
+    for (let slotIdx = 0; slotIdx < slotTotal; slotIdx++) {
       const cx = genStartX + slotIdx * genSlotStep;
       const cy = 426;
       const u = pGens[slotIdx];
@@ -721,33 +905,195 @@
       }
     }
 
-    // ★ 兵营出兵面板：世界/联盟 BOSS 无小兵模式下不展示小兵卡槽！
+    // ★ 兵营出兵 & 重型攻城器械营 双模面板（加大顶部切换按钮高度方便手机触控，适度微缩卡片缩略图）
     if (!noTroops) {
-      App.UI.drawPanel(ctx, 386, 426, 358, 106, { r: 8, bg: '#d9be86', border: '#854d0e', lineWidth: 1.5 });
-      ctx.save();
-      ctx.fillStyle = '#451a03';
-      ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('兵营出兵（仅出战武将对应兵种可派兵 · 武将战死停止派兵）', 394, 440, 342);
-      ctx.restore();
+      const sState = battle.siegeState;
+      const siegeEntries = App.BattleEngine.getSiegeEntries ? App.BattleEngine.getSiegeEntries(battle) : [];
+      const hasSiegeReady = siegeEntries.some((e) => e.canSpawn);
+      const isSiegeMode = !!(sState && sState.panelMode === 'siege');
+      const panelX = 384, panelY = 421, panelW = 362, panelH = 115;
 
-      const troopEntries = App.BattleEngine.getDeployedTroopEntries
-        ? App.BattleEngine.getDeployedTroopEntries(battle)
-        : App.BattleEngine.TROOP_CARDS.map((card, cardIdx) => ({ card, cardIdx, cmd: { deployed: true, aliveCount: 1, totalCount: 1, aliveGenerals: [] } }));
-      const nCards = troopEntries.length;
-      const tw = nCards >= 5 ? 66 : (nCards === 4 ? 76 : 78);
-      const th = 83;
-      const tGap = nCards >= 5 ? 3 : (nCards === 4 ? 8 : 10);
-      const totalTroopW = nCards * tw + Math.max(0, nCards - 1) * tGap;
-      const startTroopX = 386 + Math.round((358 - totalTroopW) / 2);
+      App.UI.drawPanel(ctx, panelX, panelY, panelW, panelH, {
+        r: 9,
+        bg: isSiegeMode ? '#cbb082' : '#d9be86',
+        border: isSiegeMode ? '#9a3412' : '#854d0e',
+        lineWidth: 1.6,
+      });
 
-      troopEntries.forEach((entry, posIdx) => {
+      // 顶部大尺寸立体模式切换按钮（高度提升至 27px + 32px 触控热区，手机端单指秒切！）
+      const tabModes = [
+        { id: 'troops', label: '⚔ 五军兵营(自动)', x: panelX + 5, w: 173 },
+        { id: 'siege', label: `🛞 攻城器械营${sState && sState.lv > 0 ? ' Lv.' + sState.lv : ''}`, x: panelX + 184, w: 173, dot: hasSiegeReady },
+      ];
+      tabModes.forEach((tm) => {
+        const active = (isSiegeMode ? 'siege' : 'troops') === tm.id;
+        const btnY = 424, btnH = 27;
+        ctx.save();
+        const tg = ctx.createLinearGradient(tm.x, btnY, tm.x, btnY + btnH);
+        if (active) {
+          tg.addColorStop(0, tm.id === 'siege' ? '#b45309' : '#78350f');
+          tg.addColorStop(1, tm.id === 'siege' ? '#6c240c' : '#3b1806');
+        } else {
+          tg.addColorStop(0, '#efe2c6');
+          tg.addColorStop(1, '#cfb382');
+        }
+        App.UI.roundRect(ctx, tm.x, btnY, tm.w, btnH, 7);
+        ctx.fillStyle = tg;
+        ctx.fill();
+        ctx.strokeStyle = active ? '#fef08a' : '#854d0e';
+        ctx.lineWidth = active ? 1.8 : 1.1;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = active ? '#fef08a' : '#451a03';
+        ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+        ctx.fillText(tm.label, tm.x + tm.w / 2, btnY + btnH / 2 + 0.5, tm.w - 16);
+        if (tm.dot && !active) {
+          ctx.fillStyle = '#16a34a';
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.arc(tm.x + tm.w - 10, btnY + btnH / 2, 4.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+        if (sState) {
+          App.UI.addHit(tm.x - 2, btnY - 3, tm.w + 4, btnH + 6, () => {
+            sState.panelMode = tm.id;
+            if (App.Audio && App.Audio.playClick) App.Audio.playClick();
+          });
+        }
+      });
+
+      if (isSiegeMode && siegeEntries.length > 0) {
+        const sw = 112, sh = 79, sGap = 6;
+        const totalSW = siegeEntries.length * sw + Math.max(0, siegeEntries.length - 1) * sGap;
+        const startSX = panelX + Math.round((panelW - totalSW) / 2);
+
+        siegeEntries.forEach((entry, posIdx) => {
+          const se = entry.engine;
+          const sx = startSX + posIdx * (sw + sGap);
+          const sy = 454;
+          const cdOn = entry.cdLeft > 0;
+          const fullCap = entry.activeCnt >= entry.maxAct;
+          const can = entry.canSpawn;
+
+          ctx.save();
+          const cg = ctx.createLinearGradient(sx, sy, sx, sy + sh);
+          if (can) {
+            cg.addColorStop(0, se.bg || '#7c2d12');
+            cg.addColorStop(1, '#2b1106');
+          } else {
+            cg.addColorStop(0, '#57534e');
+            cg.addColorStop(1, '#292524');
+          }
+          App.UI.roundRect(ctx, sx, sy, sw, sh, 8);
+          ctx.fillStyle = cg;
+          ctx.fill();
+          ctx.strokeStyle = can ? (se.color || '#fde047') : '#a8a29e';
+          ctx.lineWidth = can ? 1.8 : 1.1;
+          ctx.stroke();
+
+          // 顶部精缩器械手绘原画窗（适度缩放留出饱满文字与大切换按钮空间）
+          const imgBoxH = 36;
+          App.UI.roundRect(ctx, sx + 4, sy + 3, sw - 8, imgBoxH, 6);
+          ctx.fillStyle = 'rgba(15, 8, 4, 0.52)';
+          ctx.fill();
+
+          if (can) {
+            const halo = ctx.createRadialGradient(sx + sw / 2, sy + 21, 2, sx + sw / 2, sy + 21, 22);
+            halo.addColorStop(0, se.id === 'siege_caltrop' ? 'rgba(56, 189, 248, 0.34)' : 'rgba(251, 191, 36, 0.34)');
+            halo.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(sx + sw / 2, sy + 21, 22, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          const sprKey = se.id === 'siege_catapult'
+            ? 'prop_siege_catapult'
+            : (se.id === 'siege_caltrop' ? 'prop_siege_caltrop' : (se.spriteKey || 'prop_siege_ram'));
+          const sSpr = App.Assets.get(sprKey);
+          if (sSpr) {
+            if (!can) ctx.globalAlpha = 0.62;
+            const natW = sSpr.naturalWidth || sSpr.width || 128;
+            const natH = sSpr.naturalHeight || sSpr.height || 128;
+            const sc = Math.min(46 / natW, 33 / natH);
+            const dw = natW * sc, dh = natH * sc;
+            ctx.save();
+            ctx.translate(sx + sw / 2, sy + 21);
+            if (se.id === 'siege_ram' || se.id === 'siege_catapult') ctx.scale(-1, 1);
+            ctx.drawImage(sSpr, -dw / 2, -dh / 2, dw, dh);
+            ctx.restore();
+            ctx.globalAlpha = 1;
+          }
+
+          // 左上特性标签 + 右上在场数量
+          App.UI.roundRect(ctx, sx + 4, sy + 3, 42, 12, 4);
+          ctx.fillStyle = 'rgba(0,0,0,0.68)';
+          ctx.fill();
+          ctx.fillStyle = se.color || '#fde047';
+          ctx.font = 'bold 7.8px "PingFang SC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(se.tag || '重械', sx + 25, sy + 11.5);
+
+          ctx.textAlign = 'right';
+          ctx.fillStyle = fullCap ? '#fbbf24' : '#bbf7d0';
+          ctx.font = 'bold 8.5px sans-serif';
+          ctx.fillText(`${entry.activeCnt}/${entry.maxAct}`, sx + sw - 6, sy + 12.5);
+
+          if (cdOn) {
+            const pRatio = Math.max(0.05, 1 - entry.cdLeft / Math.max(1, se.effCd || se.cd || 15));
+            App.UI.drawBar(ctx, sx + 6, sy + 37, sw - 12, 3, pRatio, '#f59e0b', 'rgba(0,0,0,0.65)');
+          }
+
+          ctx.textAlign = 'center';
+          ctx.fillStyle = can ? '#fef08a' : '#e2e8f0';
+          ctx.font = 'bold 10.2px "PingFang SC", sans-serif';
+          ctx.fillText(
+            cdOn ? `${se.shortName || se.name}(${Math.ceil(entry.cdLeft)}s)` : (fullCap ? `${se.shortName}已满` : se.name),
+            sx + sw / 2, sy + 53.5, sw - 8
+          );
+
+          App.UI.roundRect(ctx, sx + 4, sy + 60, sw - 8, 15, 5);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+          ctx.fill();
+
+          App.UI.drawMiniIcon(ctx, 'res_wood', sx + 12, sy + 62, 11);
+          ctx.fillStyle = battle.wood >= se.wood ? '#fde68a' : '#fca5a5';
+          ctx.font = 'bold 9.5px sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(String(se.wood), sx + 25, sy + 71);
+
+          App.UI.drawMiniIcon(ctx, 'res_stamina', sx + 56, sy + 62, 11);
+          ctx.fillStyle = battle.food >= se.food ? '#bbf7d0' : '#fca5a5';
+          ctx.fillText(String(se.food), sx + 69, sy + 71);
+          ctx.restore();
+
+          if (battle.status === 'fighting' && App.BattleEngine.spawnPlayerSiege) {
+            App.UI.addHit(sx, sy, sw, sh, () => App.BattleEngine.spawnPlayerSiege(battle, entry.idx));
+          }
+        });
+      } else {
+        const troopEntries = App.BattleEngine.getDeployedTroopEntries
+          ? App.BattleEngine.getDeployedTroopEntries(battle)
+          : App.BattleEngine.TROOP_CARDS.map((card, cardIdx) => ({ card, cardIdx, cmd: { deployed: true, aliveCount: 1, totalCount: 1, aliveGenerals: [] } }));
+        const nCards = troopEntries.length;
+        const tw = nCards >= 5 ? 67 : (nCards === 4 ? 78 : 80);
+        const th = 79;
+        const tGap = nCards >= 5 ? 3 : (nCards === 4 ? 8 : 10);
+        const totalTroopW = nCards * tw + Math.max(0, nCards - 1) * tGap;
+        const startTroopX = panelX + Math.round((panelW - totalTroopW) / 2);
+
+        troopEntries.forEach((entry, posIdx) => {
         const c = entry.card;
         const idx = entry.cardIdx;
         const cmd = entry.cmd;
         const cmdDead = cmd.aliveCount <= 0;
         const tx = startTroopX + posIdx * (tw + tGap);
-        const ty = 444;
+        const ty = 454;
         const isAuto = !cmdDead && !!(battle.autoTroops && battle.autoTroops[idx]);
         const canAfford = battle.wood >= c.wood && battle.food >= c.food;
         const can = !cmdDead && canAfford && battle.status === 'fighting';
@@ -776,24 +1122,24 @@
         ctx.lineWidth = isAuto ? 2.2 : (can ? 1.6 : 1.1);
         ctx.stroke();
 
-        // 顶部兵种小图内衬底框 + 光晕
-        App.UI.roundRect(ctx, tx + 4, ty + 4, tw - 8, 43, 6);
+        // 顶部兵种小图内衬底框 + 光晕（微缩至 36px 高，留出顶部大切换钮空间）
+        App.UI.roundRect(ctx, tx + 4, ty + 3, tw - 8, 36, 6);
         ctx.fillStyle = cmdDead
           ? 'rgba(12, 8, 8, 0.58)'
           : (isAuto ? 'rgba(6, 28, 14, 0.55)' : (can ? 'rgba(20, 9, 4, 0.48)' : 'rgba(20, 20, 20, 0.35)'));
         ctx.fill();
 
         if (!cmdDead) {
-          const halo = ctx.createRadialGradient(tx + tw / 2, ty + 25, 2, tx + tw / 2, ty + 25, 21);
+          const halo = ctx.createRadialGradient(tx + tw / 2, ty + 21, 2, tx + tw / 2, ty + 21, 19);
           halo.addColorStop(0, isAuto ? 'rgba(74, 222, 128, 0.44)' : (can ? (c.isMagic ? 'rgba(192,132,252,0.38)' : 'rgba(251,191,36,0.30)') : 'rgba(255,255,255,0.08)'));
           halo.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = halo;
           ctx.beginPath();
-          ctx.arc(tx + tw / 2, ty + 25, 21, 0, Math.PI * 2);
+          ctx.arc(tx + tw / 2, ty + 21, 19, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        // 绘制高清手绘兵种精灵小图片（自适应宽高比居中展示）
+        // 绘制高清手绘兵种精灵小图片（自适应微缩居中展示）
         const cardSprKey = (App.Sprites && App.Sprites.resolveTroopSpriteKey)
           ? App.Sprites.resolveTroopSpriteKey(c.id, c.spriteKey, 'player')
           : c.spriteKey;
@@ -801,19 +1147,19 @@
         if (spr) {
           if (cmdDead) ctx.globalAlpha = 0.24;
           else if (!can && !isAuto) ctx.globalAlpha = 0.55;
-          const maxW = 44, maxH = 40;
+          const maxW = 40, maxH = 33;
           const sw = spr.naturalWidth || spr.width || 64;
           const sh = spr.naturalHeight || spr.height || 64;
           const sc = Math.min(maxW / sw, maxH / sh);
           const dw = sw * sc, dh = sh * sc;
-          ctx.drawImage(spr, tx + (tw - dw) / 2, ty + 5 + (40 - dh) / 2, dw, dh);
+          ctx.drawImage(spr, tx + (tw - dw) / 2, ty + 4 + (33 - dh) / 2, dw, dh);
           ctx.globalAlpha = 1;
         }
 
         if (cmdDead) {
           // 统率该兵种的出战武将已全部战死：醒目封禁角标
-          const dwBadge = tw - 12, dhBadge = 16;
-          const dbx = tx + 6, dby = ty + 17;
+          const dwBadge = tw - 12, dhBadge = 15;
+          const dbx = tx + 6, dby = ty + 14;
           App.UI.roundRect(ctx, dbx, dby, dwBadge, dhBadge, 5);
           ctx.fillStyle = 'rgba(127, 29, 29, 0.92)';
           ctx.fill();
@@ -844,7 +1190,7 @@
           }
         }
 
-        // ★ 持续自动派兵状态角标与流光蓄力细条（直观区分「派兵中 / 待粮木 / 未开启」）
+        // ★ 持续自动派兵状态角标与流光蓄力细条
         if (isAuto) {
           const badgeW = 36, badgeH = 13;
           const bx = tx + tw - badgeW - 3, by = ty + 3;
@@ -861,20 +1207,19 @@
           ctx.fillText(canAfford ? '派兵中' : '待粮木', bx + badgeW / 2, by + badgeH / 2 + 0.5);
           ctx.textBaseline = 'alphabetic';
 
-          // 内嵌出兵节奏进度细条
           const interval = battle.autoTroopInterval || 1.15;
           const pRatio = canAfford ? Math.max(0.08, Math.min(1, 1 - (battle.autoTroopTimer || 0) / interval)) : 0.25;
-          App.UI.drawBar(ctx, tx + 6, ty + 44, tw - 12, 3, pRatio, canAfford ? '#4ade80' : '#fbbf24', 'rgba(0,0,0,0.55)');
+          App.UI.drawBar(ctx, tx + 6, ty + 37, tw - 12, 3, pRatio, canAfford ? '#4ade80' : '#fbbf24', 'rgba(0,0,0,0.55)');
         }
 
         // 兵种名称
         ctx.fillStyle = cmdDead ? '#78716c' : (isAuto ? '#86efac' : (can ? '#fef08a' : '#d6d3d1'));
-        ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
+        ctx.font = 'bold 10.2px "PingFang SC", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(c.name, tx + tw / 2, ty + 60, tw - 6);
+        ctx.fillText(c.name, tx + tw / 2, ty + 54, tw - 6);
 
-        // 底部木材与粮草小图标消耗胶囊（统将阵亡后显示「停止派兵」）
-        App.UI.roundRect(ctx, tx + 3, ty + 65, tw - 6, 15, 5);
+        // 底部木材与粮草小图标消耗胶囊
+        App.UI.roundRect(ctx, tx + 3, ty + 60, tw - 6, 15, 5);
         ctx.fillStyle = cmdDead ? 'rgba(69, 10, 10, 0.55)' : 'rgba(0, 0, 0, 0.42)';
         ctx.fill();
 
@@ -882,25 +1227,26 @@
           ctx.fillStyle = '#fca5a5';
           ctx.font = 'bold 9px "PingFang SC", sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText('停止派兵', tx + tw / 2, ty + 75.5);
+          ctx.fillText('停止派兵', tx + tw / 2, ty + 70.5);
         } else {
           const resOffX = Math.max(0, Math.floor((tw - 66) / 2));
-          App.UI.drawMiniIcon(ctx, 'res_wood', tx + 5 + resOffX, ty + 67, 11);
+          App.UI.drawMiniIcon(ctx, 'res_wood', tx + 5 + resOffX, ty + 62, 11);
           ctx.fillStyle = battle.wood >= c.wood ? '#fde68a' : '#fca5a5';
           ctx.font = 'bold 9.5px sans-serif';
           ctx.textAlign = 'left';
-          ctx.fillText(String(c.wood), tx + 17 + resOffX, ty + 76);
+          ctx.fillText(String(c.wood), tx + 17 + resOffX, ty + 71);
 
-          App.UI.drawMiniIcon(ctx, 'res_stamina', tx + 34 + resOffX, ty + 67, 11);
+          App.UI.drawMiniIcon(ctx, 'res_stamina', tx + 34 + resOffX, ty + 62, 11);
           ctx.fillStyle = battle.food >= c.food ? '#bbf7d0' : '#fca5a5';
-          ctx.fillText(String(c.food), tx + 46 + resOffX, ty + 76);
+          ctx.fillText(String(c.food), tx + 46 + resOffX, ty + 71);
         }
         ctx.restore();
 
         if (battle.status === 'fighting') {
           App.UI.addHit(tx, ty, tw, th, () => App.BattleEngine.toggleAutoTroop(battle, idx));
         }
-      });
+        });
+      }
     }
 
     const mmX = noTroops ? 496 : 754, mmY = 426, mmW = noTroops ? 448 : 194, mmH = 106;
@@ -941,32 +1287,46 @@
       App.UI.showToast(battle.autoCam ? '镜头：自动跟随我军先锋' : '镜头：观察敌方大营', '#fef08a');
     });
 
-    // ★ 5. 释放大招时的【名将/神兽立绘滑入特写 Cut-in】！
+    // ★ 5. 释放大招/合击无双时的【单将 / 双将同屏合璧立绘滑入特写 Cut-in】！
     if (battle.banner) {
       const b = battle.banner;
       const slide = Math.min(1, (b.maxTimer - b.timer) * 6);
       ctx.save();
       ctx.globalAlpha = Math.min(1, b.timer * 2.5);
-      ctx.fillStyle = 'rgba(20, 10, 5, 0.90)';
+      ctx.fillStyle = b.portraitId2 ? 'rgba(36, 10, 18, 0.93)' : 'rgba(20, 10, 5, 0.90)';
       ctx.fillRect(0, 62, W, 68);
-      ctx.strokeStyle = b.color; ctx.lineWidth = 2.5;
+      ctx.strokeStyle = b.color; ctx.lineWidth = b.portraitId2 ? 3.0 : 2.5;
       ctx.beginPath(); ctx.moveTo(0, 62); ctx.lineTo(W, 62); ctx.moveTo(0, 130); ctx.lineTo(W, 130); ctx.stroke();
 
-      const hasBannerPort = !!(b.portraitId || b.beastPortraitId);
-      const portX = -90 + slide * 250;
-      if (b.portraitId) {
-        App.Portraits.drawGeneralPortrait(ctx, b.portraitId, portX, 54, 84, { radius: 12, border: b.color, lineWidth: 3 });
-      } else if (b.beastPortraitId) {
-        App.Portraits.drawBeastPortrait(ctx, b.beastPortraitId, portX, 54, 84, { radius: 12, border: b.color, lineWidth: 3 });
-      }
+      if (b.portraitId && b.portraitId2) {
+        const lx = -90 + slide * 138;
+        const rx = W + 6 - slide * 132;
+        App.Portraits.drawGeneralPortrait(ctx, b.portraitId, lx, 54, 84, { radius: 12, border: b.color, lineWidth: 3 });
+        App.Portraits.drawGeneralPortrait(ctx, b.portraitId2, rx, 54, 84, { radius: 12, border: '#fde047', lineWidth: 3 });
+        ctx.fillStyle = b.color;
+        ctx.font = 'bold 21px "PingFang SC", serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(b.title, W / 2, 90, W - 300);
+        ctx.fillStyle = '#fef3c7';
+        ctx.font = '12.5px "PingFang SC", sans-serif';
+        ctx.fillText(b.sub, W / 2, 115, W - 300);
+      } else {
+        const hasBannerPort = !!(b.portraitId || b.beastPortraitId);
+        const portX = -90 + slide * 250;
+        if (b.portraitId) {
+          App.Portraits.drawGeneralPortrait(ctx, b.portraitId, portX, 54, 84, { radius: 12, border: b.color, lineWidth: 3 });
+        } else if (b.beastPortraitId) {
+          App.Portraits.drawBeastPortrait(ctx, b.beastPortraitId, portX, 54, 84, { radius: 12, border: b.color, lineWidth: 3 });
+        }
 
-      ctx.fillStyle = b.color;
-      ctx.font = 'bold 21px "PingFang SC", serif';
-      ctx.textAlign = hasBannerPort ? 'left' : 'center';
-      ctx.fillText(b.title, hasBannerPort ? 265 : W / 2, 91, hasBannerPort ? W - 285 : W - 80);
-      ctx.fillStyle = '#fef3c7';
-      ctx.font = '13px "PingFang SC", sans-serif';
-      ctx.fillText(b.sub, hasBannerPort ? 265 : W / 2, 115, hasBannerPort ? W - 285 : W - 80);
+        ctx.fillStyle = b.color;
+        ctx.font = 'bold 21px "PingFang SC", serif';
+        ctx.textAlign = hasBannerPort ? 'left' : 'center';
+        ctx.fillText(b.title, hasBannerPort ? 265 : W / 2, 91, hasBannerPort ? W - 285 : W - 80);
+        ctx.fillStyle = '#fef3c7';
+        ctx.font = '13px "PingFang SC", sans-serif';
+        ctx.fillText(b.sub, hasBannerPort ? 265 : W / 2, 115, hasBannerPort ? W - 285 : W - 80);
+      }
       ctx.restore();
     }
 

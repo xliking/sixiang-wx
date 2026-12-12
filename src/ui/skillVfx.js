@@ -921,7 +921,63 @@
   function resolveSkillProfile(fx) {
     const gid = fx.generalId || (fx.beastId ? 'beast_' + fx.beastId : '');
     const sName = String(fx.skillName || '');
-    const h = hashStr(gid + '|' + sName);
+    const h = hashStr((fx.comboId || fx.stratagemId || gid) + '|' + sName);
+
+    // ★ 1. 奇兵计略卡专属配置解析（绝不被统帅个人招式覆盖）
+    if (fx.stratagemId) {
+      const stMap = {
+        st_fire:   { pal: '赤焰', style: 'inferno_storm',         beastSpr: 'beast_sprite_zhuque' },
+        st_flood:  { pal: '狂澜', style: 'tidal_tsunami',         beastSpr: 'beast_sprite_qinglong' },
+        st_raid:   { pal: '无双', style: 'cavalry_stampede',      beastSpr: 'beast_sprite_baihu' },
+        st_empty:  { pal: '玄冥', style: 'ice_lotus',             beastSpr: 'beast_sprite_xuanwu' },
+        st_arrows: { pal: '乾坤', style: 'phoenix_arrows',        beastSpr: 'beast_sprite_qinglong' },
+        st_chain:  { pal: '幽冥', style: 'astral_meteor',         beastSpr: 'beast_sprite_qiongqi' },
+        st_eight:  { pal: '八荒', style: 'petrify_monolith_seal', beastSpr: 'beast_sprite_xuanwu' },
+        st_drum:   { pal: '霸王', style: 'tiger_quake',           beastSpr: 'beast_sprite_baihu' },
+      };
+      const sm = stMap[fx.stratagemId] || stMap.st_fire;
+      return {
+        gid,
+        seed: h,
+        pal: PREFIX_THEMES[sm.pal] || PREFIX_THEMES['霸王'],
+        style: sm.style,
+        sig: null,
+        heroSpr: resolveHeroSprite(gid),
+        beastSpr: sm.beastSpr,
+        beastId: null,
+        variant: h % 7,
+      };
+    }
+
+    // ★ 2. 宿命双将合击无双技专属配置解析（融合双名将战斗真灵 + 四象护法圣兽 + 全屏元素终极演出）
+    if (fx.isComboUltimate) {
+      const el = fx.element || 'fire';
+      const cbMap = {
+        fire:          { pal: '赤焰', style: 'inferno_storm',     beastSpr: 'beast_sprite_zhuque' },
+        thunder:       { pal: '紫电', style: 'thunder_tempest',   beastSpr: 'beast_sprite_qinglong' },
+        ice:           { pal: '玄冥', style: 'ice_lotus',         beastSpr: 'beast_sprite_xuanwu' },
+        slash_green:   { pal: '盘龙', style: 'dragon_blade',      beastSpr: 'beast_sprite_qinglong' },
+        slash_cyan:    { pal: '天罡', style: 'silver_spear_rush', beastSpr: 'beast_sprite_baize' },
+        slash_crimson: { pal: '无双', style: 'crimson_halberd',   beastSpr: 'beast_sprite_baihu' },
+        heal_petal:    { pal: '乾坤', style: 'sacred_heal_burst', beastSpr: 'beast_sprite_qilin' },
+        shadow:        { pal: '幽冥', style: 'astral_meteor',     beastSpr: 'beast_sprite_qiongqi' },
+      };
+      const cm = cbMap[el] || cbMap.fire;
+      if (/[石金锁]/.test(sName)) cm.style = 'petrify_monolith_seal';
+      else if (/[剑煮酒三皇]/.test(sName)) cm.style = 'bagua_swords';
+      return {
+        gid,
+        seed: h,
+        pal: PREFIX_THEMES[cm.pal] || PREFIX_THEMES['无双'],
+        style: cm.style,
+        sig: null,
+        heroSpr: resolveHeroSprite(fx.generalId),
+        partnerSpr: resolveHeroSprite(fx.partnerGeneralId || fx.generalId),
+        beastSpr: cm.beastSpr,
+        beastId: null,
+        variant: h % 7,
+      };
+    }
 
     const gCfg = (App.Config && App.Config.GENERALS && gid) ? App.Config.GENERALS[gid] : null;
     const sRole = fx.skillRole || (gCfg && gCfg.skillRole) || '';
@@ -2503,6 +2559,274 @@
     ctx.restore();
   }
 
+  // ================= 宿命双将合击无双技：双将法相交锋底衬层 & 前景交织光刃层 =================
+  function drawComboUltimateBackdrop(ctx, fx, prof, vx, vw, p, alpha) {
+    const cx = vx + vw * 0.50;
+    const cy = fx.y || 290;
+    const cCol = fx.comboColor || prof.pal.c2 || '#fde047';
+    const surge = easeOutBack(Math.min(1, p * 2.3));
+
+    // 1. 双重复合旋转乾坤龙凤大阵（在两军脚下恢弘铺展）
+    drawPaintedBurst(ctx, 'vfx_holy_heal', 'vfx_crimson_slash', cx, cy + 6, 360 * surge, 136 * surge, p * 1.6, alpha * 0.52, cCol, false, 0.55);
+    drawPaintedBurst(ctx, 'vfx_crimson_slash', 'vfx_dragon_slash', cx, cy + 6, 285 * surge, 108 * surge, -p * 2.1, alpha * 0.45, '#fde047', true, 0.45);
+
+    // 2. 四象圣兽高空腾跃护法
+    if (prof.beastSpr) {
+      const bp = clamp01(p * 1.2);
+      drawSpiritPhantom(
+        ctx, prof.beastSpr,
+        cx, 178 - Math.sin(bp * Math.PI) * 24,
+        228 * surge, 1, alpha * 0.62, cCol, 0, 0.28, true
+      );
+    }
+
+    // 3. 左右宿命双将巨型法相疾冲合璧（左将向右挥斩、右将向左合击，于屏幕正中交汇迸发十字星芒！）
+    const rush = easeOutQuart(Math.min(1, p * 2.5));
+    const fadeHero = p < 0.72 ? 1 : Math.max(0, 1 - (p - 0.72) / 0.28);
+    const ha = alpha * fadeHero;
+    if (ha > 0.02) {
+      const lx = (cx - 265) + rush * 175;
+      const rx = (cx + 265) - rush * 175;
+      drawColossalSlashBeam(ctx, lx - 40, cy - 52, 125, 9, 0.06, ha * 0.72, prof.pal.c1, cCol);
+      drawColossalSlashBeam(ctx, rx + 40, cy - 52, 125, 9, -0.06, ha * 0.72, '#eab308', '#ffffff');
+      drawSpiritPhantom(ctx, prof.heroSpr, lx, cy - 18, 168, 1, ha * 0.86, cCol, -0.05, 0.20, false);
+      drawSpiritPhantom(ctx, prof.partnerSpr || prof.heroSpr, rx, cy - 18, 168, -1, ha * 0.86, '#fde047', -0.05, 0.20, false);
+    }
+
+    // 4. 全屏三道贴地合璧金波震环
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let r = 0; r < 3; r++) {
+      const rp = clamp01(p * 1.55 - r * 0.16);
+      if (rp <= 0 || rp >= 1) continue;
+      ctx.globalAlpha = alpha * (1 - rp) * 0.68;
+      ctx.strokeStyle = r % 2 === 0 ? cCol : '#fef08a';
+      ctx.lineWidth = (3.8 - r * 0.8) * (1 - rp * 0.45);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 4, 60 + rp * (vw * 0.46), 16 + rp * 52, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawComboUltimateForeground(ctx, fx, prof, vx, vw, p, alpha) {
+    const cx = vx + vw * 0.50;
+    const cy = fx.y || 290;
+    const cCol = fx.comboColor || prof.pal.c2 || '#fde047';
+    const expand = easeOutQuart(Math.min(1, p * 1.85));
+    const waveA = alpha * Math.sin(Math.min(1, p * 1.15) * Math.PI);
+
+    // 1. 中央合璧破空巨型十字星芒 + 双色对向横扫全屏新月巨刃！
+    if (waveA > 0.02) {
+      drawStarFlare(ctx, cx, cy - 56, 56 * (0.7 + 0.3 * Math.sin(p * 8)), '#ffffff', waveA * 0.95, p * 3.5);
+      const sweep = 42 + expand * (vw * 0.36);
+      const dualPal1 = { c1: prof.pal.c1, c2: cCol, c3: '#ffffff' };
+      const dualPal2 = { c1: '#b45309', c2: '#fde047', c3: '#ffffff' };
+      drawSleekCrescentArc(ctx, cx + sweep, cy - 48, 128, 24, -0.10, waveA * 0.88, dualPal1, false);
+      drawSleekCrescentArc(ctx, cx - sweep, cy - 48, 128, 24, -0.10, waveA * 0.88, dualPal2, true);
+      drawSleekCrescentArc(ctx, cx, cy - 54, 148 * expand, 20, (-0.42 + p * 0.65), waveA * 0.76, dualPal1, false);
+      drawSleekCrescentArc(ctx, cx, cy - 54, 148 * expand, 20, (0.42 - p * 0.65), waveA * 0.76, dualPal2, true);
+    }
+
+    // 2. 四道苍穹合璧惊雷贯落沙场
+    for (let b = 0; b < 4; b++) {
+      const bp = (p - 0.06 - b * 0.11) / 0.48;
+      if (bp <= 0 || bp >= 1) continue;
+      const bx = vx + 130 + b * ((vw - 260) / 3);
+      drawHeavenlyLightningBolt(ctx, bx - 18, 42, bx + 8, cy + 4, prof.seed + b * 17, alpha * Math.sin(bp * Math.PI) * 0.85, cCol, '#ffffff');
+    }
+  }
+
+  // ================= 8张奇兵计略卡专属高辨识度沙场特效演出（拒绝纯文字弹窗！） =================
+  function drawStratagemOverlay(ctx, fx, prof, vx, vw, p, alpha) {
+    const sid = fx.stratagemId;
+    if (!sid) return;
+    const cy = fx.y || 292;
+    const fullCx = vx + vw * 0.50;
+
+    ctx.save();
+    if (sid === 'st_arrows') {
+      // ★【草船借箭】：漫天 38 支流金羽箭斜贯长空倾泻而下 + 友军脚下翠金军资聚怒光柱！
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 38; i++) {
+        const delay = ((i * 7) % 19) * 0.028;
+        const ap = (p - delay) / 0.56;
+        if (ap <= 0 || ap >= 1) continue;
+        const r1 = seeded(prof.seed, i * 3 + 1);
+        const r2 = seeded(prof.seed, i * 3 + 2);
+        const endX = vx + 75 + r1 * (vw - 150);
+        const endY = 228 + r2 * 142;
+        const dist = (1 - easeOutCubic(ap)) * 275;
+        const ax = endX + dist * 0.58;
+        const ay = endY - dist;
+        const aa = alpha * Math.sin(ap * Math.PI);
+
+        const ag = ctx.createLinearGradient(ax + 38, ay - 64, ax, ay);
+        ag.addColorStop(0, 'rgba(0,0,0,0)');
+        ag.addColorStop(0.55, '#4ade80');
+        ag.addColorStop(0.85, '#fde047');
+        ag.addColorStop(1, '#ffffff');
+        ctx.globalAlpha = clamp01(aa * 0.94);
+        ctx.strokeStyle = ag;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(ax + 38, ay - 64);
+        ctx.lineTo(ax, ay);
+        ctx.stroke();
+
+        // 锐利金镞箭头
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(ax - 3, ay + 5);
+        ctx.lineTo(ax + 5, ay - 2);
+        ctx.lineTo(ax - 1, ay - 6);
+        ctx.closePath();
+        ctx.fill();
+
+        if (ap > 0.72) {
+          const rip = (ap - 0.72) / 0.28;
+          ctx.globalAlpha = aa * (1 - rip) * 0.75;
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(endX, endY, 6 + rip * 18, 2.5 + rip * 6, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      // 四道翠玉补给圣光柱升腾
+      for (let k = 0; k < 4; k++) {
+        const kp = clamp01((p - k * 0.08) / 0.74);
+        if (kp <= 0 || kp >= 1) continue;
+        const kx = vx + 120 + k * 145;
+        const ka = alpha * Math.sin(kp * Math.PI);
+        drawPaintedBurst(ctx, 'vfx_holy_heal', 'vfx_arrow_storm', kx, cy - 28, 165 * easeOutCubic(kp), 90, kp, ka * 0.78, '#4ade80', k % 2 === 1, 0.30);
+        drawStarFlare(ctx, kx, cy - 46 - kp * 75, 22, '#fde047', ka * 0.92, p * 4 + k);
+      }
+    } else if (sid === 'st_fire') {
+      // ★【火烧连营】：12 颗赤焰火流星从天穹斜砸敌阵 + 漫天连营火柱冲霄！
+      ctx.globalCompositeOperation = 'lighter';
+      for (let m = 0; m < 12; m++) {
+        const mp = (p - (m % 6) * 0.07) / 0.58;
+        if (mp <= 0 || mp >= 1) continue;
+        const r1 = seeded(prof.seed, m * 5 + 3);
+        const tx = Math.max(vx + 90, Math.min(vx + vw - 90, fx.x + (r1 - 0.5) * 460));
+        const ty = 235 + (m % 4) * 34;
+        const dist = (1 - easeOutQuart(mp)) * 240;
+        const mx = tx - dist * 0.52;
+        const my = ty - dist;
+        const ma = alpha * Math.sin(mp * Math.PI);
+
+        const fg = ctx.createLinearGradient(mx - 42, my - 80, mx, my);
+        fg.addColorStop(0, 'rgba(0,0,0,0)');
+        fg.addColorStop(0.5, '#ea580c');
+        fg.addColorStop(0.85, '#facc15');
+        fg.addColorStop(1, '#ffffff');
+        ctx.globalAlpha = clamp01(ma * 0.92);
+        ctx.strokeStyle = fg;
+        ctx.lineWidth = 6.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(mx - 42, my - 80);
+        ctx.lineTo(mx, my);
+        ctx.stroke();
+        drawStarFlare(ctx, mx, my, 20, '#fef08a', ma, p * 5 + m);
+      }
+    } else if (sid === 'st_empty') {
+      // ★【空城疑兵】：巨型流金护国穹顶金钟罩笼罩我军 + 四重抚琴音波震退敌胆！
+      const domeX = Math.max(vx + 180, Math.min(vx + vw * 0.45, fx.x));
+      const domeR = 195 * easeOutBack(Math.min(1, p * 2.2));
+      ctx.globalCompositeOperation = 'lighter';
+      const dg = ctx.createRadialGradient(domeX, cy - 20, domeR * 0.25, domeX, cy - 20, domeR);
+      dg.addColorStop(0, 'rgba(103, 232, 249, 0.04)');
+      dg.addColorStop(0.72, 'rgba(56, 189, 248, 0.22)');
+      dg.addColorStop(0.94, 'rgba(253, 224, 71, 0.58)');
+      dg.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.fillStyle = dg;
+      ctx.beginPath();
+      ctx.arc(domeX, cy + 6, domeR, Math.PI, 0, false);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(domeX, cy + 6, domeR * 0.95, Math.PI, 0, false);
+      ctx.stroke();
+
+      for (let w = 0; w < 4; w++) {
+        const wp = clamp01(p * 1.5 - w * 0.16);
+        if (wp <= 0 || wp >= 1) continue;
+        ctx.globalAlpha = alpha * (1 - wp) * 0.76;
+        ctx.strokeStyle = w % 2 === 0 ? '#67e8f9' : '#fde047';
+        ctx.lineWidth = 2.6 * (1 - wp * 0.4);
+        ctx.beginPath();
+        ctx.ellipse(domeX + wp * 220, cy - 18, 45 + wp * 260, 18 + wp * 68, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (sid === 'st_chain') {
+      // ★【铁索连环】：横贯敌阵的紫金熔铁锁链交错封锁 + 紫霄惊雷电弧传导！
+      const chX = Math.max(vx + 180, Math.min(vx + vw - 160, fx.x));
+      ctx.globalCompositeOperation = 'lighter';
+      const lines = [
+        [chX - 185, cy - 74, chX + 185, cy + 12],
+        [chX - 185, cy + 10, chX + 185, cy - 76],
+        [chX - 195, cy - 32, chX + 195, cy - 32],
+      ];
+      lines.forEach(([x1, y1, x2, y2], li) => {
+        const lp = clamp01((p - li * 0.08) / 0.72);
+        if (lp <= 0) return;
+        const la = alpha * Math.sin(Math.min(1, lp) * Math.PI);
+        const links = 14;
+        for (let k = 0; k < links; k++) {
+          const t0 = k / links;
+          const lx = x1 + (x2 - x1) * t0;
+          const ly = y1 + (y2 - y1) * t0;
+          const ang = Math.atan2(y2 - y1, x2 - x1) + (k % 2 === 0 ? 0.32 : -0.32);
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(ang);
+          ctx.globalAlpha = clamp01(la * 0.92);
+          ctx.strokeStyle = k % 2 === 0 ? '#e9d5ff' : '#fb923c';
+          ctx.lineWidth = 3.0;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 12, 5.2, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+      drawHeavenlyLightningBolt(ctx, chX - 120, cy - 110, chX + 110, cy + 4, prof.seed + 7, alpha * 0.85, '#c084fc', '#ffffff');
+    } else if (sid === 'st_drum') {
+      // ★【雷鼓死战】：四道赤金夔牛战鼓狂暴音浪轰震全屏 + 冲天血色战魂烈焰！
+      ctx.globalCompositeOperation = 'lighter';
+      for (let d = 0; d < 4; d++) {
+        const dp = clamp01(p * 1.6 - d * 0.17);
+        if (dp <= 0 || dp >= 1) continue;
+        ctx.globalAlpha = alpha * (1 - dp) * 0.85;
+        ctx.strokeStyle = d % 2 === 0 ? '#ef4444' : '#fde047';
+        ctx.lineWidth = (4.6 - d * 0.8) * (1 - dp * 0.4);
+        ctx.beginPath();
+        ctx.ellipse(fullCx, cy - 12, 52 + dp * (vw * 0.44), 22 + dp * 78, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (sid === 'st_flood') {
+      // ★【水淹七军】：横贯全屏的沧海惊涛水龙卷推进波！
+      ctx.globalCompositeOperation = 'lighter';
+      for (let w = 0; w < 3; w++) {
+        const wp = clamp01(p * 1.4 - w * 0.16);
+        if (wp <= 0 || wp >= 1) continue;
+        const wx = vx + 80 + easeOutCubic(wp) * (vw - 160);
+        ctx.globalAlpha = alpha * Math.sin(wp * Math.PI) * 0.72;
+        ctx.strokeStyle = w === 0 ? '#e0f2fe' : '#38bdf8';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.arc(wx, cy - 32, 68 + w * 18, -0.95, 0.95, false);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   // ================= 远景与贴地符阵底衬层（严格在所有兵马精灵之前绘制，威严震撼且 100% 不遮挡局内人物！） =================
   function renderBackdrop(ctx, fx, viewX, viewW) {
     const p = clamp01(1 - fx.life / fx.maxLife);
@@ -2519,8 +2843,9 @@
 
     ctx.save();
 
-    // 1. 极克制的边缘微暗（最高仅 0.14，保持整片沙场明亮通透）
-    const dimPeak = (fx.isFullscreen ? 0.14 : 0.09) * Math.sin(Math.min(1, p * 1.2) * Math.PI);
+    // 1. 极克制的边缘微暗（合击无双技略加深氛围对比，凸显双将合璧神威）
+    const dimBase = fx.isComboUltimate ? 0.22 : (fx.isFullscreen ? 0.14 : 0.09);
+    const dimPeak = dimBase * Math.sin(Math.min(1, p * 1.2) * Math.PI);
     if (dimPeak > 0.01) {
       const vg = ctx.createRadialGradient(spotX, fx.y - 36, 120, spotX, fx.y - 36, vw * 0.72);
       vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
@@ -2532,6 +2857,9 @@
     // 2. 兵马脚下透视灵阵与施法光环
     drawPaintedGroundArray(ctx, prof.style, spotX, fx.y, !!fx.isFullscreen, p, alpha * 0.85, prof.pal);
     drawCasterAura(ctx, fx, prof, p, alpha);
+    if (fx.isComboUltimate) {
+      drawComboUltimateBackdrop(ctx, fx, prof, vx, vw, p, alpha);
+    }
 
     // 3. 吕布专属【远景天穹魔神法相 + 原画赤雷血十字背光 + 擎天方天画戟 + 贴地全屏震波】（全部位于将士身后与脚下，既霸气炫酷又 100% 不遮挡局内人物！）
     if (prof.style === 'lvbu_unrivaled_god') {
@@ -2601,11 +2929,17 @@
     const vw = viewW || 960;
     const prof = fx._cachedProfile || (fx._cachedProfile = resolveSkillProfile(fx));
     // 全屏技能前景透明度温和收敛，确保透过刀光火焰始终清晰看见两军交锋动作！
-    const fgAlpha = fx.isFullscreen ? (rawAlpha * 0.68) : (rawAlpha * 0.82);
+    const fgAlpha = fx.isComboUltimate ? (rawAlpha * 0.80) : (fx.isFullscreen ? (rawAlpha * 0.72) : (rawAlpha * 0.85));
 
     ctx.save();
     drawMainStyleShow(ctx, prof, fx, vx, vw, p, fgAlpha, facing);
-    drawHeroSignatureOverlay(ctx, prof, fx, vx, vw, p, fgAlpha * 0.85, facing);
+    if (fx.isComboUltimate) {
+      drawComboUltimateForeground(ctx, fx, prof, vx, vw, p, fgAlpha);
+    } else if (fx.stratagemId) {
+      drawStratagemOverlay(ctx, fx, prof, vx, vw, p, rawAlpha * 0.92);
+    } else {
+      drawHeroSignatureOverlay(ctx, prof, fx, vx, vw, p, fgAlpha * 0.85, facing);
+    }
     drawAtmosphericEmbers(ctx, prof, fx.x, fx.y, vx, vw, !!fx.isFullscreen, p, fgAlpha * 0.8);
     drawSkillCalligraphy(ctx, fx, prof, vx, vw, p);
     ctx.restore();

@@ -351,8 +351,8 @@
     ctx.fillText('主公名帖 · 系统工具', c3X + 14, bodyY + 20);
     ctx.restore();
 
-    // 主公简明档案卡
-    const pCardX = c3X + 12, pCardY = bodyY + 34, pCardW = colW - 24, pCardH = 82;
+    // 主公简明档案卡（不展示云端同步连接状态条，清爽干练）
+    const pCardX = c3X + 12, pCardY = bodyY + 34, pCardW = colW - 24, pCardH = 66;
     App.UI.drawPanel(ctx, pCardX, pCardY, pCardW, pCardH, { r: 9, bg: '#f4e6c4', border: '#c9a66b', lineWidth: 1 });
     ctx.save();
     ctx.fillStyle = fac.color || '#78716c';
@@ -370,43 +370,38 @@
     ctx.fillText(`${pf.nickname || '主公'}  Lv.${st.lordLevel || 1}`, pCardX + 64, pCardY + 23, pCardW - 74);
     ctx.fillStyle = '#92400e';
     ctx.font = '11.5px "PingFang SC", sans-serif';
-    ctx.fillText(`主公 ID：${pf.playerId || '-'}  ·  ${fac.name || '群雄'}`, pCardX + 64, pCardY + 44, pCardW - 74);
-
-    const online = App.API && App.API.isOnline && App.API.isOnline();
-    ctx.fillStyle = online ? '#15803d' : '#dc2626';
-    ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-    ctx.fillText(online ? '● 云端存档已实时同步连接' : '● 网络重连中（操作将自动重试）', pCardX + 12, pCardY + 69);
+    ctx.fillText(`主公 ID：${pf.playerId || '-'}  ·  ${fac.name || '群雄'}`, pCardX + 64, pCardY + 45, pCardW - 74);
     ctx.restore();
 
     const halfBtnW = Math.floor((pCardW - 8) / 2);
-    App.UI.drawButton(ctx, pCardX, bodyY + 126, halfBtnW, 36, '修改名号', {
+    App.UI.drawButton(ctx, pCardX, bodyY + 112, halfBtnW, 36, '修改名号', {
       r: 8, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 12.5,
     }, () => {
       App.Platform.promptText('请输入新的主公名号（2~8 个字）', (name) => App.State.rename(name));
     });
-    App.UI.drawButton(ctx, pCardX + halfBtnW + 8, bodyY + 126, halfBtnW, 36, '复制主公 ID', {
+    App.UI.drawButton(ctx, pCardX + halfBtnW + 8, bodyY + 112, halfBtnW, 36, '复制主公 ID', {
       r: 8, grad: ['#6b381b', '#43200d'], border: '#d4a34b', fontSize: 12.5,
     }, () => {
       App.Platform.copyText(String(pf.playerId || ''));
       App.UI.showToast('主公 ID 已复制：' + (pf.playerId || '-'), '#fde68a');
     });
 
-    App.UI.drawButton(ctx, pCardX, bodyY + 172, pCardW, 40, isInBattle ? '上报战局异常反馈' : '意见反馈 · 问题建议', {
+    App.UI.drawButton(ctx, pCardX, bodyY + 158, pCardW, 42, isInBattle ? '上报战局异常反馈' : '意见反馈 · 问题建议', {
       r: 9, grad: ['#9a3412', '#6b2110'], border: '#fde68a', fontSize: 12.5,
       subText: '提交游戏体验建议与战局异常报告',
     }, () => openFeedbackEntry(isInBattle));
 
-    App.UI.drawButton(ctx, pCardX, bodyY + 222, pCardW, 40, syncing ? '正在同步最新资源…' : '刷新配置与美术资源', {
+    App.UI.drawButton(ctx, pCardX, bodyY + 210, pCardW, 42, syncing ? '正在同步最新资源…' : '刷新配置与美术资源', {
       r: 9, grad: ['#5c3a1e', '#3b2310'], border: '#d4a34b', fontSize: 12.5,
       subText: '重新拉取最新关卡数值与原画清单',
       disabled: syncing,
     }, syncRemoteConfig);
 
     if (App.Compliance) {
-      App.UI.drawButton(ctx, pCardX, bodyY + 272, halfBtnW, 34, '用户服务协议', {
+      App.UI.drawButton(ctx, pCardX, bodyY + 262, halfBtnW, 36, '用户服务协议', {
         r: 8, bg: '#5c3a1e', border: '#d4a34b', fontSize: 12,
       }, () => App.Compliance.openDoc('terms'));
-      App.UI.drawButton(ctx, pCardX + halfBtnW + 8, bodyY + 272, halfBtnW, 34, '隐私保护指引', {
+      App.UI.drawButton(ctx, pCardX + halfBtnW + 8, bodyY + 262, halfBtnW, 36, '隐私保护指引', {
         r: 8, bg: '#5c3a1e', border: '#d4a34b', fontSize: 12,
       }, () => App.Compliance.openDoc('privacy'));
     }
@@ -415,7 +410,7 @@
     ctx.textAlign = 'center';
     ctx.fillStyle = '#92400e';
     ctx.font = '10.5px "PingFang SC", sans-serif';
-    ctx.fillText(`群英志 · 已通关 ${st.maxClearedOrder || 0} 城 · 云端护档`, c3X + colW / 2, bodyY + colH - 13);
+    ctx.fillText(`群英志 · 已攻克 ${st.maxClearedOrder || 0} 座城池`, c3X + colW / 2, bodyY + colH - 13);
     ctx.restore();
   }
 

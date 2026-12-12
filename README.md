@@ -2,6 +2,8 @@
 
 **本工程只有界面和战斗演出代码，不含任何游戏数据和图片，必须连接后端 `../xcx_game_server` 才能运行。**
 
+python3 -m http.server 3001
+
 - 武将、装备、套装、道具、关卡、数值：启动时从后端拉取（`src/api.js` → `App.Config.load`，容器在 `src/config.js`）
 - 图片：全部来自后端资源库（`src/assets.js`），按 key 取图，用到时才加载
 - 存档与玩法逻辑：全在服务端。`App.State.xxx()` 的操作都是调后端接口，返回 Promise（`src/state/gameState.js`）

@@ -8,6 +8,7 @@
    */
   const C = {
     PARAMS: {}, DIFFICULTY: {}, SHOP: {}, INGOT_SHOP: {}, AD_REWARDS: {}, SPECIAL: {}, WAVES: {}, FORGE: {}, ARTIFACTS: {}, DEMONS: {}, TROOP_CAMP: {}, TOWER: {}, CHALLENGES: {}, MARKET: {}, HIRE: {}, ASCENSION: {}, PATROL: {}, BONDS: {},
+    STRATAGEMS: {}, BAZHEN_V2: {}, CITY_WAR: {},
     FEATURES: {}, ARENA: {}, WORLD_BOSS: {}, GUILD: {}, INVITE: {}, SUBSCRIBE: {},
     GENERALS: {}, BEASTS: {}, EQUIP_TEMPLATES: {}, EQUIP_SETS: {}, QUALITIES: {}, ITEMS: {}, FACTIONS: {},
     UNIT_TYPES: {}, RECRUIT_TIERS: {}, BIOMES: {}, CHAPTERS: {}, STAGES: {}, DUNGEONS: {},
@@ -263,6 +264,9 @@
     fillObj(C.CHALLENGES, cfg.challenges);
     fillObj(C.PATROL, cfg.patrol);
     fillObj(C.BONDS, cfg.bonds);
+    fillObj(C.STRATAGEMS, cfg.stratagems);
+    fillObj(C.BAZHEN_V2, cfg.bazhenV2);
+    fillObj(C.CITY_WAR, cfg.cityWar);
     fillObj(C.MARKET, cfg.market);
     fillObj(C.HIRE, cfg.hire);
     fillObj(C.ASCENSION, cfg.ascension);
@@ -748,6 +752,8 @@
       beast_xian: [d.beastXianHpMult || d.xianHpMult || 1.45, d.beastXianAtkMult || d.xianAtkMult || 1.30],
       beast_mo: [d.beastMoHpMult || d.moHpMult || 1.45, d.beastMoAtkMult || d.moAtkMult || 1.34],
       bazhen: [d.bazhenHpMult || 1.35, d.bazhenAtkMult || 1.24],
+      bazhen_v2: [d.bazhenHpMult || 1.35, d.bazhenAtkMult || 1.24],
+      citywar: [d.arenaHpMult || 1.30, d.arenaAtkMult || 1.22],
     };
     const [mHp, mAtk] = map[mode] || [1, 1];
     const order = (level && level.order) || 10;
@@ -913,13 +919,15 @@
     return P.dupSoulB || P.duplicateGeneralSoul || 35;
   }
 
-  /** 计算上阵阵容触发的【阵营共鸣 + 名将宿命羁绊】（与服务端 GameRules.lineupBondBonus 完全一致） */
-  function computeLineupBondBonus(deployIds) {
+  /** 计算上阵阵容触发的【阵营共鸣 + 四象流派构筑 + 名将宿命羁绊】（与服务端 GameRules.lineupBondBonus 完全一致） */
+  function computeLineupBondBonus(deployIds, activeBeastId, supportBeastIds) {
     const res = {
       hpPct: 0, atkPct: 0, defPct: 0, crit: 0,
       critDmg: 0, lifesteal: 0, dmgReduce: 0, skillDmgPct: 0, spdPct: 0, initRage: 0,
       activeFaction: null,
+      activeFourSymbols: [],
       activeBonds: [],
+      mechanics: {},
     };
     const depSet = new Set();
     const facCounts = {};
@@ -930,6 +938,12 @@
       if (g.faction) facCounts[g.faction] = (facCounts[g.faction] || 0) + 1;
     });
     if (!depSet.size) return res;
+
+    const beastSet = new Set();
+    if (activeBeastId && C.BEASTS && C.BEASTS[activeBeastId]) beastSet.add(activeBeastId);
+    (supportBeastIds || []).forEach((bid) => {
+      if (bid && C.BEASTS && C.BEASTS[bid]) beastSet.add(bid);
+    });
 
     const addNode = (n, full) => {
       res.hpPct += (full && n.fullHpPct != null) ? n.fullHpPct : (n.hpPct || 0);
@@ -967,16 +981,44 @@
       res.activeFaction = actFac;
     }
 
+    (bondsCfg.fourSymbols || []).forEach((fs) => {
+      const need = Math.max(2, fs.need || 2);
+      let hit = (fs.generals || []).filter((gid) => depSet.has(gid)).length;
+      const hasBeast = (fs.beasts || []).some((bid) => beastSet.has(bid));
+      if (hasBeast) hit += 1;
+      if (hit >= need) {
+        const isFull = (fs.fullNeed || 0) > 0 && hit >= fs.fullNeed;
+        addNode(fs, isFull);
+        if (fs.mechanic) res.mechanics[fs.mechanic] = isFull ? 2 : 1;
+        res.activeFourSymbols.push(Object.assign({}, fs, { hitCount: hit, hasBeast, isFull }));
+      }
+    });
+
     (bondsCfg.heroBonds || []).forEach((hb) => {
       const need = Math.max(2, hb.need || 2);
       const hit = (hb.generals || []).filter((gid) => depSet.has(gid)).length;
       if (hit >= need) {
         const isFull = (hb.fullNeed || 0) > 0 && hit >= hb.fullNeed;
         addNode(hb, isFull);
+        if (hb.mechanic) res.mechanics[hb.mechanic] = isFull ? 2 : 1;
         res.activeBonds.push(Object.assign({}, hb, { hitCount: hit, isFull }));
       }
     });
+    const caps = bondsCfg.bondCaps;
+    if (caps && typeof caps === 'object') {
+      ['hpPct', 'atkPct', 'defPct', 'crit', 'critDmg', 'lifesteal', 'dmgReduce', 'skillDmgPct', 'spdPct', 'initRage'].forEach((k) => {
+        if (caps[k] > 0 && res[k] > caps[k]) res[k] = caps[k];
+      });
+    }
     return res;
+  }
+
+  function getGeneralFourSymbol(gid) {
+    const list = (C.BONDS && C.BONDS.fourSymbols) || [];
+    for (let i = 0; i < list.length; i++) {
+      if ((list[i].generals || []).indexOf(gid) >= 0) return list[i];
+    }
+    return null;
   }
 
   function getGeneralBonds(gid, deployIds) {
@@ -994,6 +1036,27 @@
       });
   }
 
+  function getSiegeEngines() {
+    return (C.TROOP_CAMP && Array.isArray(C.TROOP_CAMP.siegeEngines)) ? C.TROOP_CAMP.siegeEngines : [];
+  }
+
+  function computeLineupComboSkills(deployIds) {
+    const depSet = new Set(deployIds || []);
+    return ((C.BONDS && C.BONDS.comboSkills) || [])
+      .map((cs) => {
+        const matched = (cs.generals || []).filter((gid) => depSet.has(gid));
+        const need = Math.max(2, cs.need || 2);
+        const isFull = cs.generals && matched.length >= cs.generals.length && cs.generals.length > need;
+        return Object.assign({}, cs, {
+          matchedIds: matched,
+          hitCount: matched.length,
+          active: matched.length >= need,
+          isFull: !!isFull,
+        });
+      })
+      .filter((cs) => cs.active);
+  }
+
   function isAdEnabled() {
     return !!(C.PARAMS && C.PARAMS.adEnabled);
   }
@@ -1005,7 +1068,8 @@
   App.Config = Object.assign(C, {
     SET_AURA_META, WEAPON_ATK_META, FOUR_SYMBOL_BEAST_IDS,
     load, isAdEnabled, setAdEnabled, getEquipBonus, getEquipSellPrice, computeSetBonus, resolveSetVfx, resolveWeaponVfx, computeArtifactBonus,
-    getArtifactMaterialProgress, canUnlockArtifact, getDuplicateSoul, computeLineupBondBonus, getGeneralBonds,
+    getArtifactMaterialProgress, canUnlockArtifact, getDuplicateSoul, computeLineupBondBonus, getGeneralBonds, getGeneralFourSymbol,
+    getSiegeEngines, computeLineupComboSkills,
     getTroopCard, getTroopMeta, getGeneralTroopId, getGeneralTroopCard, getGeneralTroopMeta, resolveGeneralCombatProfile,
     getChapterMapTheme, resolveBattleBgKey, getChapterInfo, buildStage, getChapterStages, getBeastUnlockLv, getBeastDungeons,
     getModeDifficulty, scaleRecommendedPower, getAscendInfo, getBeastAscendInfo, getBeastDisplayName, getRarityLabel, getRarityColor,

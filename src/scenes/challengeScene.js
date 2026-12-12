@@ -425,7 +425,7 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fef08a';
       ctx.font = 'bold 9.5px "PingFang SC", sans-serif';
-      ctx.fillText(locked ? `Lv.${cfg.unlockLordLv}开启` : (mode === 'bazhen' ? '奇策肉鸽 · 5门闯关' : `${rt.name} · 赏×${rt.rewardMult.toFixed(2)}`), ix + iw / 2, iy + 17.5);
+      ctx.fillText(locked ? `Lv.${cfg.unlockLordLv}开启` : (mode === 'bazhen' ? '2.0深度肉鸽 · 12重沙盘' : `${rt.name} · 赏×${rt.rewardMult.toFixed(2)}`), ix + iw / 2, iy + 17.5);
 
       if (sub) {
         ctx.fillStyle = '#fde68a';
@@ -456,13 +456,19 @@
       ctx.restore();
 
       const fourSymbols = C.FOUR_SYMBOL_BEAST_IDS || ['qinglong', 'zhuque', 'xuanwu', 'baihu'];
-      App.UI.drawButton(ctx, rx, y + ch - 50, rw, 38, locked ? `主公 Lv.${cfg.unlockLordLv} 解锁` : (left > 0 ? `击鼓出征 · ${App.State.getStaminaCost(cfg.staminaCost)}粮` : '今日已战毕'), {
+      const isBz = mode === 'bazhen';
+      const bzActive = !!(st.bazhenRun && st.bazhenRun.active);
+      const btnText = locked
+        ? `主公 Lv.${cfg.unlockLordLv} 解锁`
+        : (isBz ? (bzActive ? `继续破阵(第${st.bazhenRun.currentFloor || 0}重) ▶` : '进入八阵图 2.0 秘境 ▶') : (left > 0 ? `击鼓出征 · ${App.State.getStaminaCost(cfg.staminaCost)}粮` : '今日已战毕'));
+      App.UI.drawButton(ctx, rx, y + ch - 50, rw, 38, btnText, {
         r: 9,
-        grad: mode === 'chaos' ? ['#9a3412', '#581c87'] : (mode === 'bazhen' ? ['#7e22ce', '#3b0764'] : (mode === 'treasury' ? ['#ca8a04', '#854d0e'] : ['#d97706', '#92400e'])),
+        grad: mode === 'chaos' ? ['#9a3412', '#581c87'] : (isBz ? ['#7e22ce', '#3b0764'] : (mode === 'treasury' ? ['#ca8a04', '#854d0e'] : ['#d97706', '#92400e'])),
         border: '#fef08a',
         fontSize: 12,
-        disabled: locked || left <= 0,
+        disabled: locked || (!isBz && left <= 0),
       }, () => {
+        if (isBz) return App.Main.goScene('bazhen');
         if (mode !== 'chaos') return start(mode, cfg);
         if (fourSymbols.some((b) => !st.ownedBeasts[b])) {
           return App.UI.showToast('需先收服全部四象圣兽（青龙·朱雀·玄武·白虎），方可开启混沌四象坛！', '#fca5a5');

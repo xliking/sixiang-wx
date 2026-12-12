@@ -3349,21 +3349,24 @@
   function drawProp(ctx, u, time, hudCollector) {
     const t = time || 0;
     let sprKey = u.propSprite;
-    if (!sprKey) {
+    if (u.isRam || String(u.name).includes('冲车') || String(u.name).includes('冲城车')) sprKey = 'prop_siege_ram';
+    else if (u.isCatapult || String(u.name).includes('投石车')) sprKey = 'prop_siege_catapult';
+    else if (u.isCaltrop || String(u.name).includes('拒马桩')) sprKey = 'prop_siege_caltrop';
+    else if (!sprKey) {
       if (u.isCart || String(u.name).includes('木牛')) sprKey = 'prop_wooden_ox';
       else if (u.isBase || String(u.name).includes('帅帐')) sprKey = 'prop_command_tent';
-      else if (u.isRam || String(u.name).includes('冲车')) sprKey = 'prop_siege_ram';
       else if (String(u.name).includes('矿')) sprKey = 'building_goldmine';
       else sprKey = 'prop_treasure_cart';
     }
     const spr = App.Assets && App.Assets.get(sprKey);
     const isMain = !!(u.isBase || u.isMainBase);
-    let drawW = isMain ? 258 : (u.isCart ? 114 : (u.isRam ? 108 : 92));
-    let drawH = spr ? (spr.height / spr.width) * drawW : drawW;
+    const isSiege = !!(u.isRam || u.isCatapult || u.isCaltrop);
+    let drawW = isMain ? 258 : (u.isCart ? 114 : (u.isRam ? 102 : (u.isCatapult ? 98 : (u.isCaltrop ? 88 : 92))));
+    let drawH = spr ? (spr.height / spr.width) * drawW : drawW * 0.85;
     let crop = null;
-    let footSink = isMain ? 14 : 10;
+    let footSink = isMain ? 14 : (isSiege ? 15 : 10);
     let groundShearY = 0;
-    let topOffset = isMain ? 10 : 8;
+    let topOffset = isMain ? 10 : (isSiege ? 14 : 8);
     if (spr) {
       if (isMain && sprKey === 'prop_command_tent') {
         // 裁去帅帐素材四周多余透明留白并大幅放大为气势恢弘的中军帅帐 (258×205)
@@ -3407,13 +3410,33 @@
           sh: spr.height * 0.833,
         };
         drawH = Math.round((crop.sh / crop.sw) * drawW);
-        footSink = 10;
+        footSink = 15;
+        topOffset = 14;
+      } else if (sprKey === 'prop_siege_catapult' || sprKey === 'prop_siege_caltrop') {
+        crop = {
+          sx: spr.width * 0.04,
+          sy: spr.height * 0.05,
+          sw: spr.width * 0.92,
+          sh: spr.height * 0.90,
+        };
+        drawH = Math.round((crop.sh / crop.sw) * drawW);
+        footSink = sprKey === 'prop_siege_caltrop' ? 14 : 15;
+        topOffset = 14;
       }
     }
-    const isMoving = !!(u.moving || u.isCart || u.isRam);
-    const bob = isMoving ? Math.sin(t * 7.5 + (u.uid || 0)) * 1.4 : 0;
-    const tilt = isMoving ? Math.cos(t * 7.5 + (u.uid || 0)) * 0.02 : 0;
-    const worldX = u.x + (u.knockX || 0);
+    const isMoving = !!(u.moving && !u.isCaltrop);
+    const bob = isMoving ? Math.sin(t * 7.2 + (u.uid || 0)) * (isSiege ? 0.9 : 1.4) : 0;
+    let tilt = isMoving ? Math.cos(t * 7.2 + (u.uid || 0)) * (isSiege ? 0.012 : 0.02) : 0;
+    let actionLungeX = 0;
+    const prog = u.atkProg || 0;
+    if (u.isRam && prog > 0) {
+      const f = u.facing || 1;
+      const swing = prog < 0.36 ? (-prog / 0.36) * 7 : (-7 + Math.min(1, (prog - 0.36) / 0.25) * 19 * (1 - Math.max(0, (prog - 0.61) / 0.39) * 0.65));
+      actionLungeX = swing * f;
+    } else if (u.isCatapult && prog > 0) {
+      tilt += (u.facing || 1) * (prog < 0.42 ? -prog * 0.14 : (1 - prog) * 0.10);
+    }
+    const worldX = u.x + (u.knockX || 0) + actionLungeX;
 
     ctx.save();
     ctx.translate(worldX, u.y);
@@ -3433,6 +3456,34 @@
       ctx.arc(0, 0, drawW * 0.52, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    } else if (isSiege) {
+      // ★ 攻城重器等轴四轮几何中心贴地压影（圆心严格对齐四轮/底座中心 y=-6，四轮稳扎暗影内绝不悬空！）
+      const shRx = drawW * 0.48;
+      const shCy = -6;
+      const shG = ctx.createRadialGradient(0, shCy, 6, 0, shCy, shRx);
+      shG.addColorStop(0, 'rgba(32, 18, 7, 0.48)');
+      shG.addColorStop(0.65, 'rgba(46, 26, 10, 0.24)');
+      shG.addColorStop(1, 'rgba(46, 26, 10, 0)');
+      ctx.save();
+      ctx.translate(0, shCy);
+      ctx.scale(1, 0.32);
+      ctx.fillStyle = shG;
+      ctx.beginPath();
+      ctx.arc(0, 0, shRx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      if (isMoving) {
+        const dir = u.facing || 1;
+        for (let d = 0; d < 3; d++) {
+          const ph = (t * 2.4 + d * 0.33 + (u.uid || 0) * 0.19) % 1;
+          const dx = -dir * (24 + ph * 20) + (d - 1) * 8;
+          const dy = 2 - ph * 6;
+          ctx.fillStyle = `rgba(196, 164, 118, ${(0.34 * (1 - ph)).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.ellipse(dx, dy, 4.5 + ph * 5.5, 2.4 + ph * 2.6, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     } else {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
       ctx.beginPath();
@@ -3451,14 +3502,17 @@
     ctx.rotate(tilt);
     if (spr) {
       ctx.save();
-      if (u.isCart && u.facing === -1) ctx.scale(-1, 1);
+      const flipHoriz = (u.isCart && u.facing === -1)
+        || (u.isRam && u.facing === 1)
+        || ((u.isCatapult || u.isCaltrop) && u.facing === -1);
+      if (flipHoriz) ctx.scale(-1, 1);
       if (groundShearY) ctx.transform(1, groundShearY, 0, 1, 0, 0);
       if (crop) {
         ctx.drawImage(spr, crop.sx, crop.sy, crop.sw, crop.sh, -drawW / 2, -drawH + footSink, drawW, drawH);
         if (u.hitFlash > 0) {
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = 0.50;
+          ctx.globalAlpha = 0.46;
           ctx.drawImage(spr, crop.sx, crop.sy, crop.sw, crop.sh, -drawW / 2, -drawH + footSink, drawW, drawH);
           ctx.restore();
         }
@@ -3467,7 +3521,7 @@
         if (u.hitFlash > 0) {
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = 0.50;
+          ctx.globalAlpha = 0.46;
           ctx.drawImage(spr, -drawW / 2, -drawH + footSink, drawW, drawH);
           ctx.restore();
         }
@@ -3475,7 +3529,7 @@
       ctx.restore();
     } else {
       ctx.fillStyle = '#78350f';
-      ctx.beginPath(); ctx.arc(0, -drawW * 0.42, drawW * 0.32, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, -18, 28, 16, 0, 0, Math.PI * 2); ctx.fill();
     }
 
     // ★ 主营墙根黄沙碎石压边（让城墙/营帐底边自然嵌入沙地，彻底稳扎地面不悬浮！）
@@ -5713,6 +5767,31 @@
           ctx.arc(-8 - s * 4, Math.sin(sa) * 5.0, p.atkVfx ? 2.2 : 1.8, 0, Math.PI * 2);
           ctx.fill();
         }
+      } else if (p.kind === 'catapult_boulder') {
+        // ★ 霹雳投石车高抛烈焰火石弹：滚烫熔岩核心 + 烈火浓烟尾迹！
+        ctx.translate(cx, cy);
+        ctx.rotate((time || 0) * 9);
+        const bg = ctx.createRadialGradient(0, 0, 3, 0, 0, 18);
+        bg.addColorStop(0, '#fef08a');
+        bg.addColorStop(0.45, '#f97316');
+        bg.addColorStop(1, 'rgba(220, 38, 38, 0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(0, 0, 18, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#44403c';
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 8.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(-2, -2, 3.2, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         const scale = (isGen ? 1.25 : (isTower ? 1.12 : 0.96)) * (p.atkVfx ? 1.18 : 1);
         ctx.translate(cx, cy);

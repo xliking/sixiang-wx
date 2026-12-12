@@ -78,7 +78,19 @@
       if (getEffectiveGeneral(gid)) depArr.push(gid);
     });
     cachedDeployedSet = new Set(depArr);
-    cachedLineupBond = App.Config.computeLineupBondBonus ? App.Config.computeLineupBondBonus(depArr) : null;
+    const activeB = (state.activeBeastId && state.ownedBeasts && state.ownedBeasts[state.activeBeastId]) ? state.activeBeastId : null;
+    const validSupB = [];
+    const seenSB = new Set();
+    (state.supportBeastIds || []).forEach((sbid) => {
+      if (validSupB.length >= 2 || !sbid || sbid === activeB || seenSB.has(sbid)) return;
+      if (state.ownedBeasts && state.ownedBeasts[sbid]) {
+        seenSB.add(sbid);
+        validSupB.push(sbid);
+      }
+    });
+    cachedLineupBond = App.Config.computeLineupBondBonus
+      ? App.Config.computeLineupBondBonus(depArr, activeB, validSupB)
+      : null;
     const inv = state.inventory || [];
     for (let i = 0; i < inv.length; i++) {
       const eq = inv[i];
@@ -464,7 +476,34 @@
 
   function getLineupBondSummary() {
     ensureDerivedIndex();
-    return cachedLineupBond || { activeFaction: null, activeBonds: [] };
+    return cachedLineupBond || { activeFaction: null, activeFourSymbols: [], activeBonds: [], mechanics: {} };
+  }
+
+  function getEquippedStratagems() {
+    const stCfg = App.Config.STRATAGEMS || {};
+    const cards = stCfg.cards || {};
+    const maxEq = Math.max(1, stCfg.maxEquip || 2);
+    const lvs = state.stratagemLvs || {};
+    const raw = (state.equippedStratagems && state.equippedStratagems.length)
+      ? state.equippedStratagems
+      : (stCfg.starterEquipped || ['st_fire', 'st_arrows']);
+    const out = [];
+    const seen = new Set();
+    for (let i = 0; i < raw.length && out.length < maxEq; i++) {
+      const cid = raw[i];
+      if (cid && cards[cid] && !seen.has(cid)) {
+        seen.add(cid);
+        out.push(Object.assign({}, cards[cid], { lv: Math.max(1, Number(lvs[cid]) || 1) }));
+      }
+    }
+    return out;
+  }
+
+  function getStratagemPower() {
+    if (!state.factionId) return 0;
+    const stCfg = App.Config.STRATAGEMS || {};
+    const perLv = stCfg.powerPerLv || 260;
+    return getEquippedStratagems().reduce((s, c) => s + (c.lv || 1) * perLv, 0);
   }
 
   function getTeamPower() {
@@ -488,6 +527,7 @@
         supCnt++;
       }
     });
+    total += getStratagemPower();
     teamPowerCache = total;
     return total;
   }
@@ -1095,6 +1135,7 @@
     hasUnclaimedQuestOrBox, hasUnclaimedWeeklyQuest, hasUnclaimedAchievement, hasUnclaimedActivity,
     getGeneralMaxLv, getAdRewardAmount, getQuestReward, getWeeklyQuestReward, getQuestBoxReward, getActivePoints, getAchievementValue,
     getPatrolInfo, getGovernorInfo, getGovernorRateFor, getChapterGuide, getLineupBondSummary,
+    getEquippedStratagems, getStratagemPower,
     getCost, getStaminaCost,
     syncStamina, getNextStaminaSeconds, getEquippedMap, getBeastEquippedMap, getBeastExpNeed, getBeastStats,
     getGeneralStats, getGeneralPower, getStandaloneGeneralPower, getActiveRented, getEffectiveGeneral, getDeployableGeneralIds,
@@ -1142,6 +1183,18 @@
     arenaReward: () => act('/api/arena/reward', {}, { color: '#fde047' }),
     saveArenaDefense: (clear) => act('/api/arena/defense', { clear: !!clear }, { color: '#fde047' }),
     assignGovernor: (slot, generalId, auto) => act('/api/general/governor', { slot, generalId: generalId || null, auto: !!auto }, { color: '#fde047' }),
+    equipStratagems: (cardIds) => act('/api/general/stratagem/equip', { cardIds }, { color: '#fde047' }),
+    upgradeStratagem: (cardId) => act('/api/general/stratagem/upgrade', { cardId }, { color: '#4ade80' }),
+    bazhenStart: (tier) => act('/api/bazhen/start', { tier: tier || 1 }, { color: '#fde047' }),
+    bazhenNode: (nodeId, action, targetId) => act('/api/bazhen/node', { nodeId, action: action || '', targetId: targetId || '' }, { color: '#fde047' }),
+    bazhenPickRelic: (relicId) => act('/api/bazhen/pick-relic', { relicId }, { color: '#4ade80' }),
+    bazhenAbandon: () => act('/api/bazhen/abandon', {}, { color: '#fbbf24' }),
+    bazhenRedeem: (id) => act('/api/bazhen/redeem', { id }, { color: '#fde047' }),
+    cityWarGarrison: (cityId) => act('/api/citywar/garrison', { cityId }, { color: '#4ade80' }),
+    cityWarRecall: () => act('/api/citywar/recall', {}, { color: '#fde047' }),
+    cityWarGovernor: (cityId, playerId) => act('/api/citywar/governor', { cityId, playerId: playerId || null }, { color: '#fde047' }),
+    cityWarBuyOrder: () => act('/api/citywar/buy-order', {}, { color: '#4ade80' }),
+    cityWarTax: () => act('/api/citywar/tax', {}, { color: '#fde047' }),
     shareClaim: () => act('/api/share/claim', {}, { color: '#fde047' }),
     bindInviter: (code, quiet) => act('/api/invite/bind', { code: String(code) }, quiet ? { quietFail: true, parallel: true } : { color: '#fde047' }),
     claimInvite: (count) => act('/api/invite/claim', { count }, { color: '#fde047' }),
