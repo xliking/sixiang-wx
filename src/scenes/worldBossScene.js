@@ -116,7 +116,7 @@
   function render(ctx) {
     const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
     ctx.fillStyle = '#180b07';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
     App.UI.drawPanel(ctx, 16, 58, W - 32, 474, { r: 14, bg: '#2c150e', border: '#d97706', lineWidth: 2 });

@@ -1,28 +1,22 @@
 (function (root) {
   const App = (root.SiXiang = root.SiXiang || {});
 
-  // 紫微珍宝阁采用尊贵竖版圣坛展台卡（4列 × 2排 = 8尊展台），与铜钱集市横版木牌彻底区分
-  const COLS = 4;
-  const ROWS = 2;
-  const PAGE_SIZE = COLS * ROWS;
-
-  const TABS = [
-    { id: 'all', label: '全部臻品' },
-    { id: 'hero', label: 'S~SSS神将' },
-    { id: 'equip', label: '传世神兵' },
-    { id: 'chest', label: '皇家秘匣' },
-    { id: 'treasure', label: '神丹法宝' },
-  ];
-
   let lastOpenAt = 0;
-  let pageIdx = 0;
+  let scrollY = 0;
+  let maxScrollY = 0;
   let activeTab = 'all';
 
   function enter() {
     lastOpenAt = Date.now();
-    pageIdx = 0;
+    scrollY = 0;
     activeTab = 'all';
     App.State.openIngotShop();
+  }
+
+  function onDrag(dx, dy) {
+    if (maxScrollY > 0) {
+      scrollY = Math.max(0, Math.min(maxScrollY, scrollY - dy));
+    }
   }
 
   function matchTab(of, tabId) {
@@ -71,25 +65,25 @@
     const q = of.quality || (of.price >= 85 ? 'supreme' : (of.price >= 55 ? 'mythic' : (of.price >= 18 ? 'gold' : 'purple')));
     if (q === 'supreme') {
       return {
-        topGrad: ['#4c0519', '#1e0b2b'], border: '#facc15', halo: 'rgba(250, 204, 21, 0.34)',
-        tagBg: '#be123c', titleCol: '#fef08a', descCol: '#fbcfe8', btnGrad: ['#dc2626', '#881337'], qLabel: '至尊圣品',
+        topGrad: ['#3f130d', '#1c0b08'], border: '#facc15', halo: 'rgba(250, 204, 21, 0.30)',
+        tagBg: '#991b1b', titleCol: '#fef08a', descCol: '#fed7aa', btnGrad: ['#b91c1c', '#7f1d1d'], qLabel: '至尊圣品',
       };
     }
     if (q === 'mythic') {
       return {
-        topGrad: ['#431407', '#1d0d2e'], border: '#fbbf24', halo: 'rgba(251, 146, 60, 0.30)',
+        topGrad: ['#381c0c', '#1b0f08'], border: '#fbbf24', halo: 'rgba(251, 146, 60, 0.26)',
         tagBg: '#b45309', titleCol: '#fef08a', descCol: '#fde68a', btnGrad: ['#d97706', '#92400e'], qLabel: '无双名器',
       };
     }
     if (q === 'gold') {
       return {
-        topGrad: ['#3b1d5e', '#170b28'], border: '#eab308', halo: 'rgba(234, 179, 8, 0.24)',
-        tagBg: '#7e22ce', titleCol: '#fef08a', descCol: '#e9d5ff', btnGrad: ['#ca8a04', '#854d0e'], qLabel: '皇家金品',
+        topGrad: ['#2d1b0e', '#170e08'], border: '#d4a34b', halo: 'rgba(234, 179, 8, 0.22)',
+        tagBg: '#92400e', titleCol: '#fef08a', descCol: '#e7d5b8', btnGrad: ['#ca8a04', '#854d0e'], qLabel: '皇家金品',
       };
     }
     return {
-      topGrad: ['#2e1065', '#130921'], border: '#c084fc', halo: 'rgba(192, 132, 252, 0.24)',
-      tagBg: '#6d28d9', titleCol: '#f3e8ff', descCol: '#d8b4fe', btnGrad: ['#7e22ce', '#4c1d95'], qLabel: '紫微奇珍',
+      topGrad: ['#261b13', '#150f0b'], border: '#a88450', halo: 'rgba(217, 165, 74, 0.18)',
+      tagBg: '#784820', titleCol: '#fef3c7', descCol: '#d6c4a8', btnGrad: ['#9a5b1e', '#5c3410'], qLabel: '御阁奇珍',
     };
   }
 
@@ -99,7 +93,7 @@
     ctx.save();
     App.UI.roundRect(ctx, x, y, sz, sz, 11);
     ctx.clip();
-    ctx.fillStyle = '#2e1065';
+    ctx.fillStyle = '#24140b';
     ctx.fillRect(x, y, sz, sz);
     if (img) {
       ctx.drawImage(img, x, y, sz, sz);
@@ -122,36 +116,16 @@
   function render(ctx) {
     const W = App.Platform.LOGICAL_W;
     const H = App.Platform.LOGICAL_H;
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : { panelLeft: 14, panelRight: W - 14, panelW: W - 28, centerX: W / 2 };
+    const PX = safe.panelLeft, PR = safe.panelRight;
     const st = App.State.get();
     const rawOffers = App.State.getIngotShopOffers();
 
-    // 皇家暗夜紫微星阙底色
-    ctx.fillStyle = '#0b0516';
-    ctx.fillRect(0, 0, W, H);
+    // 皇家玄墨暗金底色（沉稳国风黑金，告别刺眼浓紫）
+    ctx.fillStyle = '#120b07';
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
-    // 紫微秘殿大画框（y=58..532 满屏铺展，无底部留白）
-    ctx.save();
-    App.UI.roundRect(ctx, 26, 58, W - 52, 474, 15);
-    const hallGrad = ctx.createLinearGradient(26, 58, 26, 532);
-    hallGrad.addColorStop(0, '#220e3b');
-    hallGrad.addColorStop(0.5, '#150826');
-    hallGrad.addColorStop(1, '#0d051a');
-    ctx.fillStyle = hallGrad;
-    ctx.fill();
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-
-    // 内层紫金星辉暗线框
-    App.UI.roundRect(ctx, 31, 63, W - 62, 464, 12);
-    ctx.strokeStyle = 'rgba(192, 132, 252, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.restore();
-
-    // 顶部紫微帝阙横匾
-    App.UI.drawPanel(ctx, 36, 66, W - 72, 42, { r: 10, bg: '#2b0d46', border: '#facc15', lineWidth: 1.8 });
     const remainSec = App.State.getIngotShopRefreshSeconds();
     if ((!rawOffers.length || remainSec <= 0) && Date.now() - lastOpenAt > 3000) {
       lastOpenAt = Date.now();
@@ -160,98 +134,142 @@
     const mm = String(Math.floor(remainSec / 60)).padStart(2, '0');
     const ss = String(remainSec % 60).padStart(2, '0');
 
-    App.UI.drawMiniIcon(ctx, 'res_ingot', 44, 73, 28);
+    // ================= 左侧竖排玄金筛选栏 =================
+    const sideX = PX;
+    const sideW = 142;
+    const panelY = 58;
+    const panelH = 474;
+    App.UI.drawPanel(ctx, sideX, panelY, sideW, panelH, { r: 12, bg: '#1e120b', border: '#c89b4b', lineWidth: 1.8 });
+
     ctx.save();
-    ctx.textAlign = 'left';
+    ctx.textAlign = 'center';
     ctx.fillStyle = '#fde047';
-    ctx.font = 'bold 14.5px "PingFang SC", serif';
-    ctx.fillText('紫微珍宝阁', 76, 84);
-    ctx.fillStyle = '#e9d5ff';
+    ctx.font = 'bold 14px "PingFang SC", serif';
+    ctx.fillText('皇家珍宝阁', sideX + sideW / 2, panelY + 24);
+    ctx.fillStyle = '#d6c4a8';
     ctx.font = '10px "PingFang SC", sans-serif';
-    ctx.fillText(`秘殿轮换 ${mm}:${ss}`, 76, 100);
+    ctx.fillText(`秘殿轮换 ${mm}:${ss}`, sideX + sideW / 2, panelY + 41);
     ctx.restore();
 
-    let tabX = 166;
-    TABS.forEach((tb) => {
+    const INGOT_TABS = [
+      { id: 'all', label: '全部臻品' },
+      { id: 'hero', label: 'S~SSS神将' },
+      { id: 'equip', label: '传世神兵' },
+      { id: 'chest', label: '皇家秘匣' },
+      { id: 'treasure', label: '神丹法宝' },
+    ];
+    INGOT_TABS.forEach((tb, idx) => {
       const isCur = activeTab === tb.id;
-      App.UI.drawButton(ctx, tabX, 73, 70, 28, tb.label, {
-        r: 7,
-        grad: isCur ? ['#be123c', '#6b21a8'] : undefined,
-        bg: isCur ? undefined : 'rgba(15, 6, 28, 0.78)',
-        border: isCur ? '#fef08a' : 'rgba(192, 132, 252, 0.45)',
-        color: isCur ? '#fffbeb' : '#e9d5ff',
-        fontSize: 10.5,
+      const by = panelY + 54 + idx * 46;
+      App.UI.drawButton(ctx, sideX + 8, by, sideW - 16, 38, tb.label, {
+        r: 8,
+        grad: isCur ? ['#d97706', '#92400e'] : ['#160d08', '#110905'],
+        border: isCur ? '#fef08a' : 'rgba(200, 155, 75, 0.35)',
+        color: isCur ? '#fffbeb' : '#e7d5b8',
+        fontSize: 11.5,
       }, () => {
         if (activeTab !== tb.id) {
           activeTab = tb.id;
-          pageIdx = 0;
+          scrollY = 0;
         }
       });
-      tabX += 74;
+      if (isCur) {
+        ctx.save();
+        ctx.fillStyle = '#fef08a';
+        App.UI.roundRect(ctx, sideX + 11, by + 9, 3.5, 20, 2);
+        ctx.fill();
+        ctx.restore();
+      }
     });
 
-    // 右侧快捷操作 + 右上角 ✕ 关闭按钮
+    // 左侧底部快捷操作区
     const adsOn = !!(App.Config && App.Config.isAdEnabled && App.Config.isAdEnabled());
-    App.UI.drawButton(ctx, adsOn ? (W - 420) : (W - 324), 73, 68, 28, '货币互转', {
-      r: 7, grad: ['#ca8a04', '#854d0e'], border: '#fef08a', fontSize: 10,
+    const refCost = App.State.INGOT_SHOP_REFRESH_COST;
+    let footY = panelY + panelH - (adsOn ? 148 : 114);
+    App.UI.drawButton(ctx, sideX + 8, footY, sideW - 16, 30, `刷新(${refCost}元宝)`, {
+      r: 7, grad: ['#9a4412', '#5c2408'], border: '#fde68a', fontSize: 10.5,
+    }, () => {
+      scrollY = 0;
+      App.State.refreshIngotShop(false);
+    });
+    footY += 35;
+
+    if (adsOn) {
+      App.UI.drawAdButton(ctx, sideX + 8, footY, sideW - 16, 30, '免费刷SSS神将', {
+        r: 7, fontSize: 9.5,
+      }, () => {
+        App.Platform.showRewardedAd('stamina', '观看激励视频，免费刷新元宝商店并必出 SSS 至尊神将与传世至宝！', () => {
+          scrollY = 0;
+          App.State.refreshIngotShop(true);
+        });
+      });
+      footY += 35;
+    }
+
+    App.UI.drawButton(ctx, sideX + 8, footY, sideW - 16, 30, '铜钱集市', {
+      r: 7, bg: '#3b2414', border: '#c89b4b', fontSize: 10.5,
+    }, () => App.Main.goScene('shop'));
+    footY += 35;
+
+    App.UI.drawButton(ctx, sideX + 8, footY, sideW - 16, 30, '货币互转', {
+      r: 7, grad: ['#ca8a04', '#854d0e'], border: '#fef08a', fontSize: 10.5,
     }, () => {
       if (App.UI && App.UI.openExchangeModal) App.UI.openExchangeModal();
     });
 
-    App.UI.drawButton(ctx, adsOn ? (W - 348) : (W - 250), 73, 72, 28, '铜钱集市', {
-      r: 7, bg: '#3b1c5a', border: '#c084fc', fontSize: 10,
-    }, () => App.Main.goScene('shop'));
-
-    const refCost = App.State.INGOT_SHOP_REFRESH_COST;
-    App.UI.drawButton(ctx, adsOn ? (W - 272) : (W - 172), 73, 88, 28, `刷新(${refCost}元宝)`, {
-      r: 7, grad: ['#7e22ce', '#4c1d95'], border: '#f5d0fe', fontSize: 10,
-    }, () => {
-      pageIdx = 0;
-      App.State.refreshIngotShop(false);
-    });
-
-    if (adsOn) {
-      App.UI.drawAdButton(ctx, W - 180, 73, 98, 28, '免费刷SSS神将', {
-        r: 7, fontSize: 9.5,
-      }, () => {
-        App.Platform.showRewardedAd('stamina', '观看激励视频，免费刷新元宝商店并必出 SSS 至尊神将与传世至宝！', () => {
-          pageIdx = 0;
-          App.State.refreshIngotShop(true);
-        });
-      });
-    }
-
-    App.UI.drawCloseButton(ctx, W - 74, 71, 32, () => App.Main.goScene('map'));
+    // ================= 右侧全高上下滚动皇家黑金展柜卡（无分页！） =================
+    const mainX = sideX + sideW + 8;
+    const mainW = PR - mainX;
+    const mainCX = mainX + mainW / 2;
+    ctx.save();
+    App.UI.roundRect(ctx, mainX, panelY, mainW, panelH, 12);
+    const hallGrad = ctx.createLinearGradient(mainX, panelY, mainX, panelY + panelH);
+    hallGrad.addColorStop(0, '#21140c');
+    hallGrad.addColorStop(0.5, '#170e08');
+    hallGrad.addColorStop(1, '#100a06');
+    ctx.fillStyle = hallGrad;
+    ctx.fill();
+    ctx.strokeStyle = '#c89b4b';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
 
     const filtered = [];
     rawOffers.forEach((of, idx) => {
       if (matchTab(of, activeTab)) filtered.push({ of, realIdx: idx });
     });
 
-    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-    if (pageIdx >= totalPages) pageIdx = totalPages - 1;
-    if (pageIdx < 0) pageIdx = 0;
-    const pageItems = filtered.slice(pageIdx * PAGE_SIZE, (pageIdx + 1) * PAGE_SIZE);
-
     if (!rawOffers.length) {
-      App.UI.drawPanelLoading(ctx, W / 2, 296, '正在开启紫微珍宝阁，清点皇家秘宝…');
+      App.UI.drawPanelLoading(ctx, mainCX, 296, '正在开启紫微珍宝阁，清点皇家秘宝…');
       return;
     }
 
-    // ★ 4列 × 2排 竖版皇家莲台展柜卡（居中宝光底座 + 顶部玉牌 + 底部鎏金元宝圣召键）
-    const startX = 38;
-    const startY = 116;
-    const gapX = 12;
-    const gapY = 12;
-    const cardW = 212;
+    const clipX = mainX + 10;
+    const clipY = panelY + 10;
+    const clipW = mainW - 26;
+    const clipH = panelH - 20;
+    const gapX = 11;
+    const gapY = 11;
+    const dynCols = Math.max(3, Math.floor((clipW + gapX) / (206 + gapX)));
+    const cardW = (clipW - gapX * (dynCols - 1)) / dynCols;
     const cardH = 196;
+    const totalRows = Math.ceil(filtered.length / dynCols);
+    const contentH = totalRows > 0 ? (totalRows * cardH + (totalRows - 1) * gapY + 6) : 0;
+    maxScrollY = Math.max(0, contentH - clipH);
+    scrollY = Math.max(0, Math.min(maxScrollY, scrollY));
 
-    pageItems.forEach((entry, slot) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(clipX - 2, clipY, clipW + 4, clipH);
+    ctx.clip();
+
+    filtered.forEach((entry, slot) => {
       const of = entry.of;
-      const col = slot % COLS;
-      const row = Math.floor(slot / COLS);
-      const cx = startX + col * (cardW + gapX);
-      const cy = startY + row * (cardH + gapY);
+      const col = slot % dynCols;
+      const row = Math.floor(slot / dynCols);
+      const cx = Math.round(clipX + col * (cardW + gapX));
+      const cy = Math.round(clipY + 2 + row * (cardH + gapY) - scrollY);
+      if (cy + cardH < clipY || cy > clipY + clipH) return;
 
       const isHero = of.kind === 'hero';
       const acc = getOfferAccent(of);
@@ -260,7 +278,7 @@
       ctx.save();
       App.UI.roundRect(ctx, cx, cy, cardW, cardH, 12);
       if (of.sold) {
-        ctx.fillStyle = 'rgba(30, 20, 44, 0.62)';
+        ctx.fillStyle = 'rgba(32, 24, 18, 0.68)';
       } else {
         const cg = ctx.createLinearGradient(cx, cy, cx, cy + cardH);
         cg.addColorStop(0, acc.topGrad[0]);
@@ -305,7 +323,7 @@
       } else {
         ctx.save();
         App.UI.roundRect(ctx, iconX, iconY, iconSz, iconSz, 11);
-        ctx.fillStyle = '#3b0764';
+        ctx.fillStyle = '#2d1a0d';
         ctx.fill();
         ctx.strokeStyle = '#facc15';
         ctx.lineWidth = 2.0;
@@ -348,43 +366,52 @@
       ctx.fillText(fitSingleLine(ctx, of.desc, cardW - 28), midX, cy + 139);
       ctx.restore();
 
-      // 底部皇家元宝购入按钮
+      // 底部皇家元宝购入按钮（仅在可视裁剪区内注册点击，防滚动误触）
       const price = Math.max(10, Number(of.price) || 10);
       const canAfford = (st.ingot || 0) >= price;
       const btnLabel = of.sold
         ? '✓ 已收入囊中'
         : `   ${price} 元宝${isHero ? '圣召' : '迎请'}`;
-      App.UI.drawButton(ctx, cx + 14, cy + 154, cardW - 28, 33, btnLabel, {
+      const btnY = cy + 154;
+      const btnInView = btnY + 33 > clipY && btnY < clipY + clipH;
+      App.UI.drawButton(ctx, cx + 14, btnY, cardW - 28, 33, btnLabel, {
         r: 9,
         grad: of.sold ? undefined : acc.btnGrad,
         bg: of.sold ? '#334155' : undefined,
         border: of.sold ? '#64748b' : (canAfford ? '#fef08a' : '#f87171'),
         color: of.sold ? '#cbd5e1' : (canAfford ? '#fffbeb' : '#fecaca'),
         fontSize: 11.5,
-        disabled: of.sold,
-      }, () => {
+        disabled: of.sold || !btnInView,
+      }, btnInView ? () => {
         if (!canAfford) {
-          App.UI.showToast(`元宝不足 ${price}（当前 ${st.ingot || 0}），可点上方【货币互转】换算！`, '#fde047');
+          App.UI.showToast(`元宝不足 ${price}（当前 ${st.ingot || 0}），可点左侧【货币互转】换算！`, '#fde047');
           return;
         }
         App.State.buyIngotShopOffer(entry.realIdx);
-      });
+      } : null);
       if (!of.sold) {
         App.UI.drawMiniIcon(ctx, 'res_ingot', cx + 26, cy + 162, 17);
       }
     });
+    ctx.restore();
 
-    // 左右两侧皇家紫金翻页按钮
-    App.UI.drawSidePageButtons(ctx, pageIdx, totalPages, (nextP) => {
-      pageIdx = nextP;
-    }, {
-      cy: 318,
-      grad: ['#6b21a8', '#2e1065'],
-      border: '#facc15',
-      arrowColor: '#fef08a',
-    });
+    // 右侧暗金滚动条
+    if (maxScrollY > 0) {
+      const sbX = mainX + mainW - 9;
+      const totalH = clipH + maxScrollY;
+      const thumbH = Math.max(34, Math.round((clipH / totalH) * clipH));
+      const thumbY = clipY + Math.round((scrollY / maxScrollY) * (clipH - thumbH));
+      ctx.save();
+      App.UI.roundRect(ctx, sbX, clipY, 5, clipH, 2.5);
+      ctx.fillStyle = 'rgba(200, 155, 75, 0.20)';
+      ctx.fill();
+      App.UI.roundRect(ctx, sbX, thumbY, 5, thumbH, 2.5);
+      ctx.fillStyle = 'rgba(245, 198, 92, 0.80)';
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   App.Scenes = App.Scenes || {};
-  App.Scenes.ingotShop = { enter, render };
+  App.Scenes.ingotShop = { enter, render, onDrag };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

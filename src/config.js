@@ -7,8 +7,8 @@
    * 这里只有空容器和展示用的计算函数。容器对象始终是同一个引用，加载时就地填充。
    */
   const C = {
-    PARAMS: {}, DIFFICULTY: {}, SHOP: {}, INGOT_SHOP: {}, AD_REWARDS: {}, SPECIAL: {}, WAVES: {}, FORGE: {}, ARTIFACTS: {}, DEMONS: {}, TROOP_CAMP: {}, TOWER: {}, CHALLENGES: {}, MARKET: {}, HIRE: {}, ASCENSION: {}, PATROL: {}, BONDS: {},
-    STRATAGEMS: {}, BAZHEN_V2: {}, CITY_WAR: {},
+    PARAMS: {}, DIFFICULTY: {}, SHOP: {}, INGOT_SHOP: {}, AD_REWARDS: {}, SPECIAL: {}, WAVES: {}, FORGE: {}, ARTIFACTS: {}, DEMONS: {}, TROOP_CAMP: {}, TOWER: {}, CHALLENGES: {}, MARKET: {}, HIRE: {}, ASCENSION: {}, BONDS: {},
+    WEATHERS: [], BAZHEN_V2: {}, CITY_WAR: {},
     FEATURES: {}, ARENA: {}, WORLD_BOSS: {}, GUILD: {}, INVITE: {}, SUBSCRIBE: {},
     GENERALS: {}, BEASTS: {}, EQUIP_TEMPLATES: {}, EQUIP_SETS: {}, QUALITIES: {}, ITEMS: {}, FACTIONS: {},
     UNIT_TYPES: {}, RECRUIT_TIERS: {}, BIOMES: {}, CHAPTERS: {}, STAGES: {}, DUNGEONS: {},
@@ -262,10 +262,18 @@
     fillObj(C.TROOP_CAMP, cfg.troopCamp);
     fillObj(C.TOWER, cfg.tower);
     fillObj(C.CHALLENGES, cfg.challenges);
-    fillObj(C.PATROL, cfg.patrol);
     fillObj(C.BONDS, cfg.bonds);
-    fillObj(C.STRATAGEMS, cfg.stratagems);
+    fillArr(C.WEATHERS, cfg.stratagems && cfg.stratagems.weathers);
     fillObj(C.BAZHEN_V2, cfg.bazhenV2);
+    // 兼容旧版传国天子玺配置，保留实际生效的攻血加成。
+    if (Array.isArray(C.BAZHEN_V2.relics)) {
+      C.BAZHEN_V2.relics = C.BAZHEN_V2.relics.map((relic) => {
+        if (relic.id !== 'bz_emperor_seal' || relic.stratEnergyMult == null) return relic;
+        const { stratEnergyMult, ...seal } = relic;
+        seal.desc = `全军攻击+${Math.round(seal.atkPct * 100)}%，生命+${Math.round(seal.hpPct * 100)}%`;
+        return seal;
+      });
+    }
     fillObj(C.CITY_WAR, cfg.cityWar);
     fillObj(C.MARKET, cfg.market);
     fillObj(C.HIRE, cfg.hire);

@@ -742,7 +742,7 @@
         extraTxt: '额外附赠：黄金缚兽索 ×1',
         detail: '用于名将升星突破与神兽双倍抓捕',
         btn: '免费领将魂',
-        accent: '#c084fc',
+        accent: '#d4a34b',
         bg: ['#3b1740', '#1e0b24'],
       },
     ];
@@ -967,14 +967,14 @@
     drawStageBanner(ctx, {
       title: '天命祈愿 · 八卦寻宝',
       tag: `持有天命券 ×${tickets}`,
-      tagBg: '#6d28d9',
+      tagBg: '#9a3412',
       subtitle: '转动天命轮盘，抽取 SSS 无双神将、传世黄金宝箱与海量元宝军饷！',
       grad: ['#4c1d6e', '#2e1047', '#180826'],
-      border: '#c084fc',
+      border: '#d4a34b',
     });
 
     App.UI.drawPanel(ctx, STAGE_X, 128, STAGE_W, 392, {
-      r: 12, bg: '#21102e', border: '#a855f7', lineWidth: 1.6,
+      r: 12, bg: '#26150b', border: '#d4a34b', lineWidth: 1.6,
     });
 
     // 左侧八卦紫金轮盘纹章视觉区
@@ -1012,7 +1012,7 @@
 
     ctx.beginPath();
     ctx.arc(wCx, wCy, 32, 0, Math.PI * 2);
-    ctx.fillStyle = '#581c87';
+    ctx.fillStyle = '#7c2d12';
     ctx.fill();
     ctx.strokeStyle = '#fde047';
     ctx.lineWidth = 2;
@@ -1025,7 +1025,7 @@
     ctx.fillText('天命', wCx, wCy - 8);
     ctx.fillText('轮盘', wCx, wCy + 10);
 
-    ctx.fillStyle = '#e9d5ff';
+    ctx.fillStyle = '#fde68a';
     ctx.font = 'bold 12px "PingFang SC", sans-serif';
     ctx.fillText(`当前可用天命抽奖券：${tickets} 张`, wCx, 446);
     ctx.restore();
@@ -1051,14 +1051,14 @@
       App.UI.drawPanel(ctx, px, py, 82, 94, {
         r: 9,
         bg: isRare ? '#4c1d4b' : '#2b1638',
-        border: isRare ? '#fde047' : '#7e22ce',
+        border: isRare ? '#fde047' : '#b45309',
         lineWidth: isRare ? 1.8 : 1.2,
       });
       drawRewardIcon(ctx, rw, px + 15, py + 10, 52);
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = isRare ? '#fde047' : '#f3e8ff';
+      ctx.fillStyle = isRare ? '#fde047' : '#fef3c7';
       ctx.font = 'bold 10px "PingFang SC", sans-serif';
       ctx.fillText((p.label || '').slice(0, 6), px + 41, py + 78, 74);
       ctx.restore();
@@ -1077,7 +1077,7 @@
     const st = App.State.get();
 
     ctx.fillStyle = '#140a05';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
     // 满屏暗金帝王庆典主画框（y=58..532，彻底消除底部留白）
@@ -1165,7 +1165,7 @@
         title: '天命祈愿',
         sub: '八卦轮盘 · 抽无双将',
         badge: '祈愿',
-        badgeCol: '#7e22ce',
+        badgeCol: '#b45309',
         dot: (st.wheelTickets || 0) > 0,
       },
     ];

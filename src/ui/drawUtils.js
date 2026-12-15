@@ -108,7 +108,16 @@
   function clearHits() { hitBoxes.length = 0; }
 
   function addHit(x, y, w, h, onClick, meta) {
+    if (x === 0 && y === 0 && App.Platform && w === App.Platform.LOGICAL_W && h === App.Platform.LOGICAL_H && App.Platform.getViewport) {
+      const vp = App.Platform.getViewport();
+      hitBoxes.push({ x: vp.left, y: vp.top, w: vp.width, h: vp.height, onClick, meta });
+      return;
+    }
     hitBoxes.push({ x, y, w, h, onClick, meta });
+  }
+
+  function getGuideHit(id) {
+    return hitBoxes.find((box) => box.meta && box.meta.guideId === id);
   }
 
   function dispatchClick(x, y) {
@@ -290,7 +299,7 @@
     ctx.save();
     ctx.globalAlpha = fade;
     ctx.fillStyle = 'rgba(10, 5, 2, 0.36)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
 
     const dots = '.'.repeat(1 + (Math.floor(Date.now() / 320) % 3));
     const baseText = String(cur.text || '正在处理').replace(/[…\.]+$/, '');
@@ -549,7 +558,7 @@
     }
     ctx.restore();
 
-    if (onClick && !o.disabled && !isLoading) addHit(x, y, w, h, onClick, { btnKey });
+    if (onClick && !o.disabled && !isLoading) addHit(x, y, w, h, onClick, { btnKey, guideId: o.guideId });
   }
 
   // ★ 国风鎏金琥珀激励按钮（替代突兀刺眼的纯绿“广告”方块：左侧立体金章播放徽记 + 双层金丝檀木漆面）
@@ -723,7 +732,7 @@
     const H = App.Platform.LOGICAL_H;
     ctx.save();
     ctx.fillStyle = 'rgba(8, 4, 2, 0.55)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
 
     const pw = 560, ph = 116;
     const px = (W - pw) / 2, py = 28;
@@ -798,7 +807,7 @@
     const H = App.Platform.LOGICAL_H;
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,0.75)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
 
     drawPanel(ctx, W / 2 - 220, H / 2 - 105, 440, 210, { r: 14, bg: '#2c1810', border: '#facc15', lineWidth: 2.5 });
     ctx.fillStyle = '#fde047';
@@ -1209,7 +1218,7 @@
 
     ctx.save();
     ctx.fillStyle = 'rgba(10, 5, 2, 0.68)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     ctx.restore();
 
     const pw = 660, ph = 368;
@@ -1486,7 +1495,7 @@
     // 1. 暗幕压暗 + 顶部庆典流金光芒射线
     ctx.save();
     ctx.fillStyle = `rgba(10, 5, 2, ${0.52 + 0.26 * enterT})`;
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
 
     const glowCx = W / 2;
     const glowCy = my + 24;
@@ -1495,7 +1504,7 @@
     radG.addColorStop(0.55, 'rgba(180, 83, 9, 0.10)');
     radG.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = radG;
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
 
     ctx.save();
     ctx.translate(glowCx, glowCy);
@@ -1932,7 +1941,7 @@
   }
 
   App.UI = {
-    clearHits, addHit, dispatchClick, showToast, updateToasts, drawToasts,
+    clearHits, addHit, getGuideHit, dispatchClick, showToast, updateToasts, drawToasts,
     beginLoading, endLoading, isActionLoading, hasActiveOverlay, drawSpinner, drawPanelLoading, drawLoadingOverlay,
     openExchangeModal, closeExchangeModal, drawExchangeModal,
     openRewardModal, closeRewardModal, isRewardModalOpen, drawRewardModal,

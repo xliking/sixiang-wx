@@ -38,7 +38,7 @@
 
   function getRelicById(rid) {
     const list = (App.Config.BAZHEN_V2 && App.Config.BAZHEN_V2.relics) || [];
-    return list.find((r) => r.id === rid) || { id: rid, name: rid, desc: '', quality: 'purple', color: '#c084fc' };
+    return list.find((r) => r.id === rid) || { id: rid, name: rid, desc: '', quality: 'purple', color: '#d4a34b' };
   }
 
   function isNodeReachable(run, node) {
@@ -90,13 +90,13 @@
     const freeLeft = Math.max(0, free - used);
 
     // 顶部天象词缀与个人纪录横幅
-    App.UI.drawPanel(ctx, 38, 114, W - 76, 68, { r: 10, bg: '#1e1133', border: affix.color || '#c084fc', lineWidth: 1.8 });
+    App.UI.drawPanel(ctx, 38, 114, W - 76, 68, { r: 10, bg: '#1e1133', border: affix.color || '#d4a34b', lineWidth: 1.8 });
     ctx.save();
     ctx.textAlign = 'left';
     ctx.fillStyle = affix.color || '#fde047';
     ctx.font = 'bold 14.5px "PingFang SC", serif';
     ctx.fillText(`✦ 本周八阵天象 · 【${affix.name}】`, 54, 138);
-    ctx.fillStyle = '#e9d5ff';
+    ctx.fillStyle = '#fde68a';
     ctx.font = '11.5px "PingFang SC", sans-serif';
     ctx.fillText(affix.desc || '', 54, 162, 540);
 
@@ -114,7 +114,7 @@
     const startX = Math.round((W - (cw * 3 + gap * 2)) / 2);
     const tierColors = [
       { bg: '#1f2937', border: '#38bdf8', badge: '#0284c7', btn: ['#0284c7', '#0369a1'] },
-      { bg: '#2e1642', border: '#c084fc', badge: '#7e22ce', btn: ['#9333ea', '#6b21a8'] },
+      { bg: '#2e1642', border: '#d4a34b', badge: '#b45309', btn: ['#c25912', '#85350c'] },
       { bg: '#3b0d18', border: '#fb7185', badge: '#e11d48', btn: ['#e11d48', '#9f1239'] },
     ];
 
@@ -181,7 +181,7 @@
 
     // 左侧：12层三路树状沙盘（每屏展示 4 层，支持上下层窗口翻阅）
     const mapX = 36, mapY = 114, mapW = 602, mapH = 406;
-    App.UI.drawPanel(ctx, mapX, mapY, mapW, mapH, { r: 11, bg: '#160d24', border: '#a855f7', lineWidth: 1.8 });
+    App.UI.drawPanel(ctx, mapX, mapY, mapW, mapH, { r: 11, bg: '#160d24', border: '#d4a34b', lineWidth: 1.8 });
 
     ctx.save();
     ctx.textAlign = 'left';
@@ -191,10 +191,10 @@
     ctx.restore();
 
     App.UI.drawButton(ctx, mapX + mapW - 168, mapY + 8, 74, 24, '◀ 前段阵门', {
-      r: 6, bg: '#3b1d5e', border: '#c084fc', fontSize: 10, disabled: floorOffset <= 0,
+      r: 6, bg: '#3b1d5e', border: '#d4a34b', fontSize: 10, disabled: floorOffset <= 0,
     }, () => { floorOffset = Math.max(0, floorOffset - 3); });
     App.UI.drawButton(ctx, mapX + mapW - 86, mapY + 8, 74, 24, '后段阵门 ▶', {
-      r: 6, bg: '#3b1d5e', border: '#c084fc', fontSize: 10, disabled: floorOffset >= Math.max(0, totalFloors - 4),
+      r: 6, bg: '#3b1d5e', border: '#d4a34b', fontSize: 10, disabled: floorOffset >= Math.max(0, totalFloors - 4),
     }, () => { floorOffset = Math.min(Math.max(0, totalFloors - 4), floorOffset + 3); });
 
     const visStart = Math.max(0, Math.min(Math.max(0, totalFloors - 4), floorOffset));
@@ -362,7 +362,7 @@
     App.UI.addHit(0, 0, W, H, () => {}, { silent: true });
     ctx.save();
     ctx.fillStyle = 'rgba(8, 5, 16, 0.82)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     ctx.restore();
 
     const mw = 748, mh = 336;
@@ -416,7 +416,7 @@
     App.UI.addHit(0, 0, W, H, () => {}, { silent: true });
     ctx.save();
     ctx.fillStyle = 'rgba(8, 5, 14, 0.82)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     ctx.restore();
 
     const mw = 680, mh = 340;
@@ -563,13 +563,13 @@
       ctx.fillStyle = '#92400e';
       ctx.font = '11.5px "PingFang SC", sans-serif';
       ctx.fillText(`今日可兑 ${left}/${it.dailyLimit || 1}`, x + 82, y + 58);
-      ctx.fillStyle = '#7e22ce';
+      ctx.fillStyle = '#b45309';
       ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
       ctx.fillText(`消耗：${it.price} 八阵玄玉`, x + 16, y + 102);
       ctx.restore();
 
       App.UI.drawButton(ctx, x + 14, y + 120, 184, 36, left > 0 ? '兑换秘宝' : '今日已兑完', {
-        r: 8, grad: ['#7e22ce', '#581c87'], border: '#e9d5ff', fontSize: 13, disabled: left <= 0 || (st.bazhenTokens || 0) < it.price,
+        r: 8, grad: ['#b45309', '#78350f'], border: '#fde68a', fontSize: 13, disabled: left <= 0 || (st.bazhenTokens || 0) < it.price,
       }, () => App.State.bazhenRedeem(it.id));
     });
   }
@@ -590,7 +590,7 @@
 
     relics.slice(codexPage * per, (codexPage + 1) * per).forEach((rl, i) => {
       const x = 38 + (i % 3) * 298, y = 148 + Math.floor(i / 3) * 182;
-      App.UI.drawPanel(ctx, x, y, 286, 168, { r: 10, bg: '#22132e', border: rl.color || '#c084fc', lineWidth: 1.8 });
+      App.UI.drawPanel(ctx, x, y, 286, 168, { r: 10, bg: '#22132e', border: rl.color || '#d4a34b', lineWidth: 1.8 });
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = rl.color || '#fde047';
@@ -611,12 +611,12 @@
     const st = App.State.get();
     const run = st.bazhenRun && st.bazhenRun.active ? st.bazhenRun : null;
 
-    ctx.fillStyle = '#1e132a';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#1b1008';
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
-    App.UI.drawPanel(ctx, 22, 58, W - 44, 474, { r: 14, bg: subView === 'shop' ? '#f4e6c4' : '#2b1a3d', border: '#c084fc', lineWidth: 2 });
-    App.UI.drawPanel(ctx, 32, 66, W - 64, 42, { r: 10, bg: '#3b0764', border: '#facc15', lineWidth: 1.8 });
+    App.UI.drawPanel(ctx, 22, 58, W - 44, 474, { r: 14, bg: subView === 'shop' ? '#f4e6c4' : '#2a180d', border: '#d4a34b', lineWidth: 2 });
+    App.UI.drawPanel(ctx, 32, 66, W - 64, 42, { r: 10, bg: '#451a03', border: '#facc15', lineWidth: 1.8 });
     App.UI.drawCloseButton(ctx, W - 70, 71, 32, () => App.Main.goScene('challenge'));
 
     const tabs = [
@@ -628,8 +628,8 @@
       const on = subView === t.id;
       App.UI.drawButton(ctx, 42 + i * 184, 72, 176, 30, t.label, {
         r: 7,
-        grad: on ? ['#9333ea', '#581c87'] : ['#4c1d95', '#2e1065'],
-        border: on ? '#fef08a' : '#a855f7',
+        grad: on ? ['#c27820', '#7c2d12'] : ['#78350f', '#2e1065'],
+        border: on ? '#fef08a' : '#d4a34b',
         fontSize: 12,
       }, () => { subView = t.id; });
     });

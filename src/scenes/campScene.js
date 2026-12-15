@@ -1,7 +1,7 @@
 (function (root) {
   const App = (root.SiXiang = root.SiXiang || {});
 
-  // 三军演武营：上排修筑 4 座城防粮木后勤（中军主营 / 守御箭垒 / 伐木营 / 军粮仓），下排操练 5 大主力兵种
+  // 练兵营：上排修筑 4 座城防粮木后勤（中军主营 / 守御箭垒 / 伐木营 / 军粮仓），下排操练 5 大主力兵种
   function render(ctx) {
     const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
     const st = App.State.get(), C = App.Config, cfg = C.TROOP_CAMP || {};
@@ -9,7 +9,7 @@
     const maxLv = cfg.maxLevel || 20;
 
     ctx.fillStyle = '#d9c08c';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
     App.UI.drawPanel(ctx, 14, 58, W - 28, 474, { r: 14, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
@@ -23,7 +23,7 @@
     ctx.fillStyle = '#fef08a';
     ctx.font = 'bold 16px "PingFang SC", serif';
     ctx.fillText(
-      `三军演武营 · 城防军械修筑 & 五军兵种操练（每级属性 +${Math.round(stepPct * 100)}%）`,
+      `练兵营 · 城防军械修筑 & 五军兵种操练（每级属性 +${Math.round(stepPct * 100)}%）`,
       76, 87, W - 160
     );
     ctx.restore();

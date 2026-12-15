@@ -23,6 +23,15 @@
   let offsetY = 0;
   let screenW = LOGICAL_W;
   let screenH = LOGICAL_H;
+  let viewLeft = 0;
+  let viewTop = 0;
+  let viewW = LOGICAL_W;
+  let viewH = LOGICAL_H;
+  let safeLeft = 10;
+  let safeTopLeft = 10;
+  let safeRight = LOGICAL_W - 10;
+  let topBarRight = LOGICAL_W - 10;
+  let menuSafeRight = LOGICAL_W - 10;
   let appHidden = false;
   const visibilityListeners = [];
 
@@ -146,10 +155,149 @@
       canvas.width = Math.round(screenW * dpr);
       canvas.height = Math.round(screenH * dpr);
     }
+
+    // 严格 1:1 等比缩放，绝不拉伸变形文字与图标！
     scale = Math.min(screenW / LOGICAL_W, screenH / LOGICAL_H);
     offsetX = (screenW - LOGICAL_W * scale) / 2;
     offsetY = (screenH - LOGICAL_H * scale) / 2;
+    viewLeft = -offsetX / scale;
+    viewTop = -offsetY / scale;
+    viewW = screenW / scale;
+    viewH = screenH / scale;
+
+    // 读取物理安全区（左侧刘海/灵动岛）与微信右上角胶囊
+    let physSafeLeft = 0;
+    let physSafeRight = screenW;
+    let physMenuLeft = 0;
+    if (isWechat && typeof wx !== 'undefined') {
+      try {
+        const sys = typeof wx.getSystemInfoSync === 'function' ? wx.getSystemInfoSync() : null;
+        if (sys && sys.safeArea) {
+          const sa = sys.safeArea;
+          const hasLeftNotch = typeof sa.left === 'number' && sa.left > 0;
+          const hasRightInset = typeof sa.right === 'number' && sa.right > 0 && sa.right < screenW;
+          if (hasLeftNotch) {
+            physSafeLeft = sa.left;
+            physSafeRight = screenW;
+          } else if (hasRightInset) {
+            physSafeLeft = 0;
+            physSafeRight = sa.right;
+          }
+        }
+        if (typeof wx.getMenuButtonBoundingClientRect === 'function') {
+          const mb = wx.getMenuButtonBoundingClientRect();
+          if (mb && typeof mb.left === 'number' && mb.left > screenW * 0.5) {
+            physMenuLeft = mb.left;
+          }
+        }
+      } catch (e) {}
+    }
+
+    const viewRight = viewLeft + viewW;
+    let sL = viewLeft + 14;
+    let sTL = viewLeft + 14;
+    let sR = viewRight - 14;
+    let tbR = sR;
+    let menuR = sR;
+
+    if (physSafeLeft > 0) {
+      sL = Math.max(sL, (physSafeLeft - offsetX) / scale + 4);
+      // 兼顾传统长刘海与灵动岛：刚好避开左侧刘海边缘
+      sTL = Math.min(sL, viewLeft + 54);
+      sR = viewRight - 14;
+    } else if (physSafeRight < screenW) {
+      sL = viewLeft + 14;
+      sTL = viewLeft + 14;
+      sR = Math.min(sR, (physSafeRight - offsetX) / scale - 4);
+    }
+    if (physMenuLeft > 0) {
+      const mbLogicalLeft = (physMenuLeft - offsetX) / scale;
+      // 微信小游戏胶囊左侧展开「🎮 更多游戏」时约占 110px 逻辑宽，彻底避让不遮挡子页货币
+      menuR = Math.min(sR, mbLogicalLeft - 114);
+      const menuAvoidX = mbLogicalLeft - 46;
+      if (menuAvoidX < tbR) tbR = menuAvoidX;
+    }
+
+    if (viewW <= LOGICAL_W + 4) {
+      sL = 10;
+      sTL = 10;
+      sR = LOGICAL_W - 10;
+      tbR = Math.max(LOGICAL_W - 10, tbR);
+      menuR = Math.min(sR, menuR);
+    } else {
+      if (sR - sL < LOGICAL_W - 20) {
+        sL = Math.min(sL, 10);
+        sR = Math.max(sR, LOGICAL_W - 10);
+      }
+      if (tbR - sTL < 920) {
+        tbR = Math.min(sR, sTL + 920);
+      }
+    }
+
+    safeLeft = Math.round(sL);
+    safeTopLeft = Math.round(sTL);
+    safeRight = Math.round(sR);
+    topBarRight = Math.round(tbR);
+    menuSafeRight = Math.round(Math.max(sTL + 420, Math.min(sR, menuR)));
+
     notifyDirty();
+  }
+
+  function getSafeBounds() {
+    const panelLeft = safeTopLeft;
+    const panelRight = safeRight;
+    return {
+      left: safeLeft,
+      topLeft: safeTopLeft,
+      right: safeRight,
+      panelLeft,
+      panelRight,
+      panelW: panelRight - panelLeft,
+      topBarRight,
+      menuSafeRight,
+      width: safeRight - safeLeft,
+      topBarWidth: topBarRight - safeTopLeft,
+      centerX: (panelLeft + panelRight) / 2,
+    };
+  }
+
+  function getViewport() {
+    return {
+      left: viewLeft,
+      top: viewTop,
+      right: viewLeft + viewW,
+      bottom: viewTop + viewH,
+      width: viewW,
+      height: viewH,
+    };
+  }
+
+  // 用当前 fillStyle（或指定颜色/渐变）铺满整个物理屏幕对应的逻辑视口，消除全面屏黑边
+  function fillScreen(targetCtx, style) {
+    const c = targetCtx || ctx;
+    if (!c) return;
+    if (style !== undefined) c.fillStyle = style;
+    c.fillRect(viewLeft - 1, viewTop - 1, viewW + 2, viewH + 2);
+  }
+
+  // 按等比 cover 模式将背景图铺满整个物理屏幕视口（居中对齐，绝不拉伸变形、绝无黑边）
+  function drawCoverImage(targetCtx, img, opts) {
+    const c = targetCtx || ctx;
+    if (!c || !img) return;
+    const iw = img.naturalWidth || img.width || LOGICAL_W;
+    const ih = img.naturalHeight || img.height || LOGICAL_H;
+    const coverScale = Math.max(viewW / iw, viewH / ih);
+    const dw = iw * coverScale;
+    const dh = ih * coverScale;
+    const dx = viewLeft + (viewW - dw) / 2;
+    const dy = viewTop + (viewH - dh) / 2;
+    c.save();
+    if (opts && opts.flipX) {
+      c.translate(viewLeft * 2 + viewW, 0);
+      c.scale(-1, 1);
+    }
+    c.drawImage(img, dx, dy, dw, dh);
+    c.restore();
   }
 
   function beginFrame() {
@@ -158,9 +306,6 @@
     ctx.fillRect(0, 0, screenW, screenH);
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offsetX, dpr * offsetY);
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, LOGICAL_W, LOGICAL_H);
-    ctx.clip();
   }
 
   function endFrame() {
@@ -231,6 +376,12 @@
         const pt = getPos(e);
         if (handlers.onUp) handlers.onUp(pt.x, pt.y, startPt);
       });
+      canvas.addEventListener('wheel', (e) => {
+        if (handlers.onWheel) {
+          e.preventDefault();
+          handlers.onWheel(e.deltaY);
+        }
+      }, { passive: false });
       window.addEventListener('resize', recalcTransform);
     }
   }
@@ -591,7 +742,7 @@
   App.Platform = {
     isWechat, LOGICAL_W, LOGICAL_H, AD_UNIT_IDS, adOverlay, inputOverlay,
     isHidden: () => appHidden, onVisibilityChange,
-    initCanvas, recalcTransform, beginFrame, endFrame, bindPointerEvents, createImage, createOffscreen,
+    initCanvas, recalcTransform, beginFrame, endFrame, getViewport, getSafeBounds, fillScreen, drawCoverImage, bindPointerEvents, createImage, createOffscreen,
     saveStorage, loadStorage, clearStorage, saveLargeCache, loadLargeCache,
     getCachedAssetPath, cacheRemoteAsset, pruneCachedAssets,
     showRewardedAd, updateAdOverlay, promptText, copyText, share, setupShareMenu, getLaunchQuery, vibrateShort,

@@ -45,24 +45,28 @@
     if (!App.Config.BEASTS[selectedBeastId]) selectedBeastId = beastIds[0] || 'qinglong';
     const W = App.Platform.LOGICAL_W;
     const H = App.Platform.LOGICAL_H;
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : { panelLeft: 14, panelRight: W - 14, panelW: W - 28, centerX: W / 2 };
+    const PX = safe.panelLeft, PR = safe.panelRight;
     const st = App.State.get();
 
     ctx.fillStyle = '#1c0e07';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
-    // ================= 左侧：十二神兽玄金名录栏（支持翻页查看四象/四凶/上古神兽） =================
-    App.UI.drawPanel(ctx, 14, 58, 224, 474, { r: 12, bg: '#2d170b', border: '#b4823c', lineWidth: 2 });
+    // ================= 左侧：十二神兽玄金名录栏（紧贴安全区左缘，1:1 真响应式） =================
+    const leftX = PX;
+    const leftW = 224;
+    App.UI.drawPanel(ctx, leftX, 58, leftW, 474, { r: 12, bg: '#2d170b', border: '#b4823c', lineWidth: 2 });
 
     const ownedBeastCnt = beastIds.filter((id) => !!st.ownedBeasts[id]).length;
     ctx.save();
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fef08a';
     ctx.font = 'bold 12.5px "PingFang SC", serif';
-    ctx.fillText(`万兽灵栏 (${ownedBeastCnt}/${beastIds.length})`, 24, 80);
+    ctx.fillText(`万兽灵栏 (${ownedBeastCnt}/${beastIds.length})`, leftX + 10, 80);
     ctx.restore();
 
-    App.UI.drawButton(ctx, 162, 65, 66, 22, '抓捕秘境', {
+    App.UI.drawButton(ctx, leftX + leftW - 76, 65, 66, 22, '抓捕秘境', {
       r: 6, grad: ['#0f766e', '#115e59'], border: '#99f6e4', fontSize: 9.5,
     }, () => App.Main.goScene('beastDungeon', { beastId: selectedBeastId }));
 
@@ -78,7 +82,7 @@
       const isSel = selectedBeastId === bid;
       const y = 94 + idx * 97;
 
-      App.UI.drawPanel(ctx, 22, y, 208, 89, {
+      App.UI.drawPanel(ctx, leftX + 8, y, 208, 89, {
         r: 10,
         bg: isSel ? '#4b2410' : 'rgba(18, 9, 5, 0.86)',
         border: isSel ? bCfg.glow : '#6b4423',
@@ -87,7 +91,7 @@
 
       ctx.save();
       if (!owned) ctx.globalAlpha = 0.48;
-      App.Portraits.drawBeastPortrait(ctx, bid, 30, y + 12, 64, { radius: 10, border: bCfg.glow, lineWidth: 1.8 });
+      App.Portraits.drawBeastPortrait(ctx, bid, leftX + 16, y + 12, 64, { radius: 10, border: bCfg.glow, lineWidth: 1.8 });
       ctx.restore();
 
       ctx.save();
@@ -95,49 +99,49 @@
       const listDispName = App.Config.getBeastDisplayName ? App.Config.getBeastDisplayName(bid, owned) : bCfg.name;
       ctx.fillStyle = owned && owned.ascend === 'xian' ? '#67e8f9' : (owned && owned.ascend === 'mo' ? '#f472b6' : bCfg.glow);
       ctx.font = 'bold 13.5px "PingFang SC", serif';
-      ctx.fillText(listDispName, 102, y + 27, 120);
+      ctx.fillText(listDispName, leftX + 88, y + 27, 120);
 
       if (owned && bStats) {
         const isSup = st.activeBeastId !== bid && (st.supportBeastIds || []).indexOf(bid) >= 0;
         ctx.fillStyle = '#fde047';
         ctx.font = 'bold 10.5px sans-serif';
         const lvTxt = `Lv.${bStats.lv} `;
-        ctx.fillText(lvTxt, 102, y + 48);
+        ctx.fillText(lvTxt, leftX + 88, y + 48);
         const lvW = ctx.measureText(lvTxt).width;
         if (bStats.star <= 5) {
           ctx.fillStyle = '#facc15';
-          ctx.fillText('★'.repeat(bStats.star), 102 + lvW, y + 48, 120 - lvW);
+          ctx.fillText('★'.repeat(bStats.star), leftX + 88 + lvW, y + 48, 120 - lvW);
         } else {
           ctx.fillStyle = '#fb7185';
           ctx.font = 'bold 9.5px sans-serif';
-          ctx.fillText(`${'★'.repeat(Math.min(5, bStats.star))}✦${bStats.star}★`, 102 + lvW, y + 48, 120 - lvW);
+          ctx.fillText(`${'★'.repeat(Math.min(5, bStats.star))}✦${bStats.star}★`, leftX + 88 + lvW, y + 48, 120 - lvW);
         }
         ctx.fillStyle = st.activeBeastId === bid ? '#4ade80' : (isSup ? '#38bdf8' : '#cbd5e1');
         ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
         ctx.fillText(
           `${st.activeBeastId === bid ? '●上阵中 ' : (isSup ? '◆护法中 ' : '')}战力 ${bStats.power}`,
-          102, y + 68, 120
+          leftX + 88, y + 68, 120
         );
       } else {
         const reqLv = App.Config.getBeastUnlockLv ? App.Config.getBeastUnlockLv(bid) : 15;
         const canCatch = (st.lordLevel || 1) >= reqLv;
         ctx.fillStyle = canCatch ? '#86efac' : '#94a3b8';
         ctx.font = '10.5px "PingFang SC", sans-serif';
-        ctx.fillText(`未收服 · Lv.${reqLv}可抓`, 102, y + 48, 120);
+        ctx.fillText(`未收服 · Lv.${reqLv}可抓`, leftX + 88, y + 48, 120);
         ctx.fillStyle = '#d6b685';
         ctx.font = '10px "PingFang SC", sans-serif';
-        ctx.fillText(bCfg.tierName || bCfg.direction, 102, y + 68, 120);
+        ctx.fillText(bCfg.tierName || bCfg.direction, leftX + 88, y + 68, 120);
       }
       ctx.restore();
 
-      App.UI.addHit(22, y, 208, 89, () => {
+      App.UI.addHit(leftX + 8, y, 208, 89, () => {
         selectedBeastId = bid;
         selectedEqUid = null;
       });
     });
 
     // 左侧列表底部极简左右翻页条
-    App.UI.drawButton(ctx, 24, 490, 56, 30, '◀ 上页', {
+    App.UI.drawButton(ctx, leftX + 10, 490, 56, 30, '◀ 上页', {
       r: 7, bg: '#451a03', border: '#b45309', fontSize: 10.5, disabled: beastListPage <= 0,
     }, () => { beastListPage = Math.max(0, beastListPage - 1); });
 
@@ -146,52 +150,60 @@
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fde68a';
     ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
-    ctx.fillText(`${beastListPage + 1} / ${totalBeastPages}`, 126, 505);
+    ctx.fillText(`${beastListPage + 1} / ${totalBeastPages}`, leftX + leftW / 2, 505);
     ctx.restore();
 
-    App.UI.drawButton(ctx, 172, 490, 56, 30, '下页 ▶', {
+    App.UI.drawButton(ctx, leftX + leftW - 66, 490, 56, 30, '下页 ▶', {
       r: 7, bg: '#451a03', border: '#b45309', fontSize: 10.5, disabled: beastListPage >= totalBeastPages - 1,
     }, () => { beastListPage = Math.min(totalBeastPages - 1, beastListPage + 1); });
 
-    // ================= 右侧：圣兽祭坛主面板（满高 y=58..532 + 右上角 ✕ 关闭圆章） =================
+    // ================= 右侧：圣兽祭坛主面板（铺满至安全区右缘，1:1 不变形） =================
     const bCfg = App.Config.BEASTS[selectedBeastId];
     const owned = st.ownedBeasts[selectedBeastId];
     const bStats = App.State.getBeastStats(selectedBeastId);
     const eqMap = App.State.getBeastEquippedMap(selectedBeastId);
 
-    App.UI.drawPanel(ctx, 246, 58, W - 260, 474, { r: 12, bg: '#2d170b', border: '#b4823c', lineWidth: 2 });
+    const rightX = leftX + leftW + 8;
+    const rightW = PR - rightX;
+    const innerX = rightX + 12;
+    const innerW = rightW - 24;
+
+    App.UI.drawPanel(ctx, rightX, 58, rightW, 474, { r: 12, bg: '#2d170b', border: '#b4823c', lineWidth: 2 });
 
     // 1. 顶部圣兽主信息殿堂卡（留出右上角 ✕ 按钮位）
-    App.UI.drawPanel(ctx, 258, 70, W - 284, 150, {
+    App.UI.drawPanel(ctx, innerX, 70, innerW, 150, {
       r: 10, bg: 'rgba(18, 9, 4, 0.80)', border: 'rgba(212, 163, 75, 0.55)', lineWidth: 1.5,
     });
 
     const selectedUnlockLv = App.Config.getBeastUnlockLv ? App.Config.getBeastUnlockLv(selectedBeastId) : 15;
     const canCatchSelected = (st.lordLevel || 1) >= selectedUnlockLv;
 
+    const bPortX = innerX + 10;
+    const bPortCX = bPortX + 54;
     ctx.save();
-    const auraG = ctx.createRadialGradient(322, 145, 10, 322, 145, 66);
+    const auraG = ctx.createRadialGradient(bPortCX, 145, 10, bPortCX, 145, 66);
     auraG.addColorStop(0, bCfg.glow);
     auraG.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.globalAlpha = 0.25;
     ctx.fillStyle = auraG;
-    ctx.beginPath(); ctx.arc(322, 145, 66, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(bPortCX, 145, 66, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
     const equipSetVfx = App.Config.resolveSetVfx ? App.Config.resolveSetVfx(Object.values(eqMap)) : null;
     const beastSetVfx = equipSetVfx || (bStats && bStats.ascendInfo ? bStats.ascendInfo.auraVfx : null);
     if (beastSetVfx && App.Sprites.drawUiSetAura) {
-      App.Sprites.drawUiSetAura(ctx, 322, 142, 62, beastSetVfx);
+      App.Sprites.drawUiSetAura(ctx, bPortCX, 142, 62, beastSetVfx);
     }
-    App.Portraits.drawBeastPortrait(ctx, selectedBeastId, 268, 88, 108, {
+    App.Portraits.drawBeastPortrait(ctx, selectedBeastId, bPortX, 88, 108, {
       radius: 12,
       border: beastSetVfx ? beastSetVfx.auraColor : bCfg.glow,
       lineWidth: beastSetVfx ? 2.8 : 2.5,
     });
 
-    const infoLeftX = 388;
-    const actX = 724, actW = 164;
-    const infoMaxW = actX - infoLeftX - 10;
+    const infoLeftX = bPortX + 120;
+    const actW = 164;
+    const actX = PR - 54 - actW;
+    const infoMaxW = actX - infoLeftX - 12;
     const beastMaxLv = (App.Config.PARAMS && App.Config.PARAMS.beastMaxLevel) || 120;
     const beastMaxStar = (App.Config.PARAMS && App.Config.PARAMS.beastMaxStar) || 10;
     const ac = App.Config.ASCENSION || {};
@@ -332,7 +344,7 @@
       });
 
       App.UI.drawButton(ctx, actX, 112, actW, 30, atMaxBeastStar ? `已觉醒满星 ${beastMaxStar}★` : `血脉觉醒 (${soulCost}将魂)`, {
-        r: 7, grad: ['#7e22ce', '#581c87'], border: '#f5d0fe', fontSize: 10.5,
+        r: 7, grad: ['#b45309', '#78350f'], border: '#fde68a', fontSize: 10.5,
         disabled: atMaxBeastStar,
       }, () => {
         App.State.starUpBeast(selectedBeastId);
@@ -345,7 +357,7 @@
           : (beastAscReady ? '✦ 神兽封神（可渡劫）' : `✦ 神魔飞升(${beastAscReqLv}级${beastAscReqStar}★)`));
       const ascBtnGrad = owned.ascend === 'xian'
         ? ['#0284c7', '#0c4a6e']
-        : (owned.ascend === 'mo' ? ['#a21caf', '#581c87'] : (beastAscReady ? ['#0891b2', '#6d28d9'] : ['#475569', '#334155']));
+        : (owned.ascend === 'mo' ? ['#9a3412', '#5c1d0c'] : (beastAscReady ? ['#0f766e', '#115e59'] : ['#475569', '#334155']));
       App.UI.drawButton(ctx, actX, 146, actW, 30, ascBtnTxt, {
         r: 7, grad: ascBtnGrad, border: beastAscReady || owned.ascend ? '#67e8f9' : '#cbd5e1', fontSize: 10,
       }, () => {
@@ -384,7 +396,7 @@
     }
 
     // 右上角统一 ✕ 关闭圆章按钮
-    App.UI.drawCloseButton(ctx, W - 56, 76, 32, () => App.Main.goScene('map'));
+    App.UI.drawCloseButton(ctx, PR - 44, 76, 32, () => App.Main.goScene('map'));
 
     // 2. 下半区页签栏（专属兽装 / 契约共鸣 / 四象护法）
     const boundName = owned && owned.boundGeneralId && App.Config.GENERALS[owned.boundGeneralId]
@@ -392,21 +404,21 @@
       : '未缔结';
     const validSupIds = (st.supportBeastIds || []).filter((id) => id && st.ownedBeasts[id] && id !== st.activeBeastId).slice(0, 2);
 
-    App.UI.drawButton(ctx, 258, 230, 150, 32, '神兽装备 (4槽)', {
+    App.UI.drawButton(ctx, innerX, 230, 150, 32, '神兽装备 (4槽)', {
       r: 8,
       grad: subTab === 'equip' ? ['#d97706', '#92400e'] : ['#24130a', '#1c0e07'],
       border: subTab === 'equip' ? '#fef08a' : '#6b4423',
       fontSize: 11.5,
     }, () => { subTab = 'equip'; });
 
-    App.UI.drawButton(ctx, 414, 230, 178, 32, `契约共鸣 (${boundName})`, {
+    App.UI.drawButton(ctx, innerX + 156, 230, 178, 32, `契约共鸣 (${boundName})`, {
       r: 8,
       grad: subTab === 'bond' ? ['#d97706', '#92400e'] : ['#24130a', '#1c0e07'],
       border: subTab === 'bond' ? '#fef08a' : '#6b4423',
       fontSize: 11.5,
     }, () => { subTab = 'bond'; });
 
-    App.UI.drawButton(ctx, 598, 230, 168, 32, `四象护法 (助战${validSupIds.length}/2)`, {
+    App.UI.drawButton(ctx, innerX + 340, 230, 168, 32, `四象护法 (助战${validSupIds.length}/2)`, {
       r: 8,
       grad: subTab === 'guard' ? ['#0284c7', '#0c4a6e'] : ['#24130a', '#1c0e07'],
       border: subTab === 'guard' ? '#67e8f9' : '#6b4423',
@@ -415,16 +427,17 @@
 
     const scrollCnt = App.State.getItemCount(App.Config.SPECIAL.beastScrollItem);
     if (owned && scrollCnt > 0) {
-      App.UI.drawButton(ctx, 774, 230, 160, 32, `灵简+280经验(剩${scrollCnt})`, {
+      App.UI.drawButton(ctx, innerX + innerW - 160, 230, 160, 32, `灵简+280经验(剩${scrollCnt})`, {
         r: 8, grad: ['#0284c7', '#0369a1'], border: '#bae6fd', fontSize: 10.5,
       }, () => {
         App.State.feedBeastScroll(selectedBeastId);
       });
     }
 
-    // ================= 子页签 A：神兽 4 槽装备祭坛 + 右侧闲置兽装匣（纵深拓展至 y=520） =================
+    // ================= 子页签 A：神兽 4 槽装备祭坛 + 右侧闲置兽装匣（真响应式宽屏展开） =================
     if (subTab === 'equip') {
-      App.UI.drawPanel(ctx, 258, 270, 366, 250, {
+      const altarW = 366;
+      App.UI.drawPanel(ctx, innerX, 270, altarW, 250, {
         r: 10, bg: 'rgba(18, 9, 4, 0.78)', border: 'rgba(212, 163, 75, 0.50)', lineWidth: 1.4,
       });
 
@@ -439,17 +452,17 @@
         ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
         ctx.fillText(
           `✦ 兽装套装【${topBeastSet.name}】(${topBeastSet.count}/${topBeastSet.total})${resTxt}`,
-          272, 294, 340
+          innerX + 14, 294, 340
         );
       } else {
         ctx.fillStyle = '#fde68a';
         ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
-        ctx.fillText('神兽穿戴槽（集齐2/4件同名兽装激活圣兽套装共鸣）', 272, 294, 340);
+        ctx.fillText('神兽穿戴槽（集齐2/4件同名兽装激活圣兽套装共鸣）', innerX + 14, 294, 340);
       }
       ctx.restore();
 
       App.Config.BEAST_EQUIP_SLOTS.forEach((slot, idx) => {
-        const sx = 272 + idx * 86;
+        const sx = innerX + 14 + idx * 86;
         const sy = 314;
         const eq = eqMap[slot.id];
         const tpl = eq ? App.Config.EQUIP_TEMPLATES[eq.tplId] : null;
@@ -495,17 +508,17 @@
         ctx.fillStyle = '#fef08a';
         ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText(`${tpl.name} +${selEq.enhance}（攻+${eb.atk} 血+${eb.hp} 防+${eb.def}）`, 272, 424);
+        ctx.fillText(`${tpl.name} +${selEq.enhance}（攻+${eb.atk} 血+${eb.hp} 防+${eb.def}）`, innerX + 14, 424);
         ctx.restore();
 
-        App.UI.drawButton(ctx, 272, 444, 166, 36, `精炼强化 (${enhCost}铜钱)`, {
+        App.UI.drawButton(ctx, innerX + 14, 444, 166, 36, `精炼强化 (${enhCost}铜钱)`, {
           r: 8, grad: ['#ea580c', '#9a3412'], border: '#fef08a', fontSize: 11.5,
         }, () => {
           App.State.enhanceEquip(selEq.uid);
         });
 
         if (selEq.equippedByBeast) {
-          App.UI.drawButton(ctx, 448, 444, 152, 36, '卸下兽装回库', {
+          App.UI.drawButton(ctx, innerX + 190, 444, 152, 36, '卸下兽装回库', {
             r: 8, bg: '#475569', border: '#cbd5e1', fontSize: 11.5,
           }, () => {
             App.State.unequipItem(selEq.uid).then((res) => { if (res.ok) { selectedEqUid = null; App.UI.showToast(`已卸下【${tpl.name}】`, '#fde047'); } });
@@ -516,20 +529,25 @@
         ctx.fillStyle = '#a8a29e';
         ctx.font = '11px "PingFang SC", sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText('点击已穿戴兽装可精炼强化或卸下；点击右侧闲置兽装一键穿戴', 272, 456, 342);
+        ctx.fillText('点击已穿戴兽装可精炼强化或卸下；点击右侧闲置兽装一键穿戴', innerX + 14, 456, 342);
         ctx.restore();
       }
 
-      // 右半区：闲置兽装匣
-      App.UI.drawPanel(ctx, 634, 270, 300, 250, {
+      // 右半区：闲置兽装匣（动态列数铺满剩余宽度！）
+      const idleX = innerX + altarW + 10;
+      const idleW = innerX + innerW - idleX;
+      App.UI.drawPanel(ctx, idleX, 270, idleW, 250, {
         r: 10, bg: 'rgba(18, 9, 4, 0.78)', border: 'rgba(212, 163, 75, 0.50)', lineWidth: 1.4,
       });
       const idleBeastEquips = st.inventory.filter((eq) => {
         const t = App.Config.EQUIP_TEMPLATES[eq.tplId];
         return t && t.isBeastEquip && !eq.equippedByBeast;
       });
-      const bCols = 4;
-      const perPage = 8;
+      const bSz = 54;
+      const bCols = Math.max(4, Math.floor((idleW - 24 + 12) / (bSz + 12)));
+      const bStepX = Math.floor((idleW - 24 - bSz) / Math.max(1, bCols - 1));
+      const bStartX = idleX + Math.round((idleW - (bSz + bStepX * (bCols - 1))) / 2);
+      const perPage = bCols * 2;
       const maxPage = Math.max(0, Math.ceil(idleBeastEquips.length / perPage) - 1);
       bagPage = Math.min(bagPage, maxPage);
 
@@ -537,17 +555,17 @@
       ctx.fillStyle = '#fde68a';
       ctx.font = 'bold 11px "PingFang SC", sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(`闲置兽装 (${idleBeastEquips.length}件)`, 644, 290, 146);
+      ctx.fillText(`闲置兽装 (${idleBeastEquips.length}件)`, idleX + 10, 290, 146);
       ctx.restore();
 
-      App.UI.drawButton(ctx, 796, 275, 74, 22, '⚡一键穿装', {
+      App.UI.drawButton(ctx, idleX + idleW - 138, 275, 74, 22, '⚡一键穿装', {
         r: 5, grad: ['#16a34a', '#15803d'], border: '#fef08a', fontSize: 9.5,
         disabled: !owned || App.State.isBusy(),
       }, () => {
         if (!owned) return;
         App.State.autoEquipBeast(selectedBeastId);
       });
-      App.UI.drawButton(ctx, 874, 275, 50, 22, '全卸', {
+      App.UI.drawButton(ctx, idleX + idleW - 60, 275, 50, 22, '全卸', {
         r: 5, bg: '#475569', border: '#cbd5e1', fontSize: 9.5,
         disabled: !owned || !Object.keys(eqMap).length || App.State.isBusy(),
       }, () => {
@@ -555,16 +573,15 @@
         App.State.unequipAllBeast(selectedBeastId).then((res) => { if (res.ok) selectedEqUid = null; });
       });
 
-      const bSz = 54;
       if (idleBeastEquips.length === 0) {
         ctx.save();
         ctx.fillStyle = '#cbd5e1';
         ctx.font = '12px "PingFang SC", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('当前暂无闲置兽装', 784, 376);
+        ctx.fillText('当前暂无闲置兽装', idleX + idleW / 2, 376);
         ctx.fillStyle = '#94a3b8';
         ctx.font = '10.5px "PingFang SC", sans-serif';
-        ctx.fillText('讨伐万兽秘境或逛集市均可获得', 784, 398);
+        ctx.fillText('讨伐万兽秘境或逛集市均可获得', idleX + idleW / 2, 398);
         ctx.restore();
       } else {
         idleBeastEquips.slice(bagPage * perPage, (bagPage + 1) * perPage).forEach((eq, idx) => {
@@ -572,7 +589,7 @@
           const q = App.Config.QUALITIES[tpl.quality];
           const col = idx % bCols;
           const row = Math.floor(idx / bCols);
-          const ix = 646 + col * 70;
+          const ix = bStartX + col * bStepX;
           const iy = 304 + row * 84;
 
           App.Sprites.drawEquipIcon(ctx, tpl.id, ix, iy, bSz, { radius: 8, border: q.color, lineWidth: 1.8 });
@@ -599,7 +616,7 @@
       }
 
       if (maxPage > 0) {
-        App.UI.drawPagination(ctx, 646, 484, 276, 26, bagPage, maxPage + 1, (p) => { bagPage = p; });
+        App.UI.drawPagination(ctx, idleX + 12, 484, idleW - 24, 26, bagPage, maxPage + 1, (p) => { bagPage = p; });
       }
     } else if (subTab === 'bond') {
       // ================= 子页签 B：名将契约共鸣台（本命兵种名将额外 +20% 契约加成） =================
@@ -844,7 +861,7 @@
     App.UI.addHit(0, 0, W, H, () => {});
     ctx.save();
     ctx.fillStyle = 'rgba(8, 5, 14, 0.82)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     ctx.restore();
 
     const mw = 820, mh = 456;
@@ -852,7 +869,7 @@
     App.UI.drawPanel(ctx, mx, my, mw, mh, { r: 16, bg: '#160d1f', border: '#facc15', lineWidth: 2.5 });
     App.UI.drawPanel(ctx, mx + 7, my + 7, mw - 14, mh - 14, { r: 12, bg: 'rgba(30, 18, 42, 0.78)', border: 'rgba(250, 204, 21, 0.28)', lineWidth: 1.2 });
 
-    App.UI.drawPanel(ctx, W / 2 - 236, my - 20, 472, 42, { r: 21, bg: '#4c1d95', border: '#fef08a', lineWidth: 2.2 });
+    App.UI.drawPanel(ctx, W / 2 - 236, my - 20, 472, 42, { r: 21, bg: '#78350f', border: '#fef08a', lineWidth: 2.2 });
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fef08a';
@@ -928,7 +945,7 @@
         lore1: '全属性飞跃：1~5重提升 +40% / +56% / +72% / +88% / +104%',
         lore2: '魔兽法则：暴伤+20%~48% · 嗜血+8%~20% · 契约增幅+15%~35%',
         lore3: '沙场异象：脚踏【九幽魔煞】凶神血阵，穿戴魔·深渊套再享+12%共鸣',
-        btnGrad: ['#a21caf', '#581c87'],
+        btnGrad: ['#9a3412', '#5c1d0c'],
       },
     ];
 

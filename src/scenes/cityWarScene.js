@@ -51,7 +51,7 @@
     const t = time || 0;
 
     ctx.fillStyle = '#1b120b';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
     App.UI.drawPanel(ctx, 18, 58, W - 36, 474, { r: 14, bg: '#26170d', border: '#d97706', lineWidth: 2 });

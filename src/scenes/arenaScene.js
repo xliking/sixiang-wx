@@ -84,7 +84,7 @@
 
   function drawLogs(ctx, W, H) {
     App.UI.addHit(0, 0, W, H, () => {});
-    ctx.save(); ctx.fillStyle = 'rgba(0, 0, 0, 0.65)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+    ctx.save(); ctx.fillStyle = 'rgba(0, 0, 0, 0.65)'; App.Platform.fillScreen(ctx); ctx.restore();
     const x = W / 2 - 280, y = 76, w = 560, h = 400;
     App.UI.drawPanel(ctx, x, y, w, h, { r: 14, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2.4 });
     App.UI.drawWoodHeader(ctx, x + 10, y + 10, w - 20, 42);
@@ -110,106 +110,133 @@
   function render(ctx) {
     const W = App.Platform.LOGICAL_W;
     const H = App.Platform.LOGICAL_H;
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : { panelLeft: 14, panelRight: W - 14, panelW: W - 28, centerX: W / 2 };
+    const PX = safe.panelLeft, PR = safe.panelRight, PW = safe.panelW, PCX = safe.centerX;
     const st = App.State.get();
 
     ctx.fillStyle = '#c8ad78';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
-    // 满高演武场大画板（y=58..532，移除底部返回条与多余我方战力文字）
-    App.UI.drawPanel(ctx, 26, 58, W - 52, 474, { r: 14, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
-    App.UI.drawPanel(ctx, 36, 66, W - 72, 48, { r: 10, bg: '#451a03', border: '#d4a34b', lineWidth: 1.6 });
+    // 满宽演武场大画板（1:1 真响应式，严丝合缝铺满安全区）
+    App.UI.drawPanel(ctx, PX, 58, PW, 474, { r: 14, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
+    App.UI.drawPanel(ctx, PX + 10, 66, PW - 20, 48, { r: 10, bg: '#451a03', border: '#d4a34b', lineWidth: 1.6 });
 
     const ranked = info && info.rank < 9999;
     const inSearch = !!searchKeyword;
     const searchPages = Math.max(1, Math.ceil(searchMatches.length / 3));
     if (searchPage >= searchPages) searchPage = 0;
 
-    const defLocked = !!(info && info.defenseLocked) || !!(st.arenaDefense && st.arenaDefense.generals && st.arenaDefense.generals.length);
+    const leftTitleX = PX + 22;
     ctx.save();
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fef08a';
     ctx.font = 'bold 15px "PingFang SC", serif';
     if (inSearch) {
-      ctx.fillText(`好友切磋 · 搜索「${searchKeyword}」（${searchMatches.length}人）`, 48, 86, 296);
+      ctx.fillText(`好友切磋 · 搜索「${searchKeyword}」（${searchMatches.length}人）`, leftTitleX, 86, 296);
       ctx.fillStyle = '#fde68a';
       ctx.font = '11px "PingFang SC", sans-serif';
-      ctx.fillText('免挑战令 · 不互换天梯名次', 48, 105, 296);
+      ctx.fillText('免挑战令 · 不互换天梯名次', leftTitleX, 105, 296);
     } else {
-      ctx.fillText(ranked ? `演武场 · 第 ${info.rank} 名（${info.title}）` : '演武场天梯', 48, 86, 296);
+      ctx.fillText(ranked ? `演武场 · 第 ${info.rank} 名（${info.title}）` : '演武场天梯', leftTitleX, 86, 210);
       ctx.fillStyle = '#fde68a';
       ctx.font = '10.8px "PingFang SC", sans-serif';
       ctx.fillText(ranked
-        ? `最高第${info.bestRank || info.rank}名 · ${info.wins}胜${info.losses}负 · 令${st.arenaTickets}${defLocked ? ' · 🛡已锁防' : ''}`
-        : `击败前排夺名次 · 挑战令 ${st.arenaTickets}${defLocked ? ' · 🛡已锁防' : ''}`, 48, 105, 296);
+        ? `最高第${info.bestRank || info.rank}名 · ${info.wins}胜${info.losses}负 · 令${st.arenaTickets}`
+        : `击败前排夺名次 · 挑战令 ${st.arenaTickets}`, leftTitleX, 105, 210);
     }
     ctx.restore();
 
     const adsOn = !!(App.Config && App.Config.isAdEnabled && App.Config.isAdEnabled());
-    if (inSearch) {
-      App.UI.drawButton(ctx, adsOn ? 352 : 356, 74, adsOn ? 84 : 98, 32, '← 回天梯', {
-        r: 8, grad: ['#dc2626', '#991b1b'], border: '#fef08a', fontSize: 11,
-      }, () => {
-        searchKeyword = '';
-        searchMatches = [];
-        searchPage = 0;
-      });
-      App.UI.drawButton(ctx, adsOn ? 440 : 462, 74, adsOn ? 86 : 104, 32, '重新搜索', {
-        r: 8, icon: 'search', grad: ['#0369a1', '#0c4a6e'], border: '#bae6fd', fontSize: 11, loading, loadingText: '查找中',
-      }, openSearchPrompt);
-    } else {
-      App.UI.drawButton(ctx, adsOn ? 352 : 356, 74, adsOn ? 84 : 98, 32, '搜ID/主公', {
-        r: 8, icon: 'search', grad: ['#0369a1', '#0c4a6e'], border: '#bae6fd', fontSize: 10.5, loading: false,
-      }, openSearchPrompt);
-      const claimed = !info || info.rewardClaimed;
-      App.UI.drawButton(ctx, adsOn ? 440 : 462, 74, adsOn ? 86 : 104, 32, claimed ? '今日已领奖' : '领排名奖励', {
-        r: 8, grad: ['#15803d', '#166534'], border: '#bbf7d0', fontSize: 10.5, disabled: claimed,
-      }, () => {
-        App.State.arenaReward().then((res) => { if (res.ok && res.arena) info = res.arena; });
-      });
-    }
+    // 右侧操作按钮组自适应右对齐（贴近关闭按钮左侧）
+    let rightCursor = PR - 48;
+    App.UI.drawCloseButton(ctx, rightCursor, 74, 32, () => App.Main.goScene('map'));
+    rightCursor -= 8;
 
-    App.UI.drawButton(ctx, adsOn ? 530 : 574, 74, adsOn ? 82 : 98, 32, defLocked ? '🛡解锁防守' : '🛡锁防守阵', {
-      r: 8,
-      grad: defLocked ? ['#0f766e', '#115e59'] : ['#6d28d9', '#4c1d95'],
-      border: defLocked ? '#99f6e4' : '#e9d5ff',
-      fontSize: 10.5,
-    }, () => {
-      App.State.saveArenaDefense(defLocked).then((res) => {
-        if (res.ok && res.arena) info = res.arena;
-      });
-    });
-
-    App.UI.drawButton(ctx, adsOn ? 616 : 680, 74, adsOn ? 50 : 68, 32, '战报', { r: 8, grad: ['#0369a1', '#0c4a6e'], border: '#bae6fd', fontSize: 11 }, () => { showLogs = true; });
-    App.UI.drawButton(ctx, adsOn ? 670 : 756, 74, adsOn ? 76 : 116, 32, '换批对手', {
-      r: 8, grad: ['#b45309', '#78350f'], border: '#fde047', fontSize: 10.5, loading: loading && !inSearch, loadingText: '匹配中', disabled: inSearch,
-    }, () => refresh(true));
+    const pushRightBtn = (bw, drawFn) => {
+      rightCursor -= bw;
+      drawFn(rightCursor, bw);
+      rightCursor -= 6;
+    };
 
     if (adsOn) {
-      App.UI.drawAdButton(ctx, 750, 74, 128, 32, '挑战令 +3', { r: 8, fontSize: 11 }, () => {
-        App.Platform.showRewardedAd('arena_ticket', '观看激励视频，免费领取演武场挑战令 +3！', () => {
-          App.State.claimAd('arena_ticket');
+      pushRightBtn(122, (bx, bw) => {
+        App.UI.drawAdButton(ctx, bx, 74, bw, 32, '挑战令 +3', { r: 8, fontSize: 11 }, () => {
+          App.Platform.showRewardedAd('arena_ticket', '观看激励视频，免费领取演武场挑战令 +3！', () => {
+            App.State.claimAd('arena_ticket');
+          });
         });
       });
     }
+    pushRightBtn(adsOn ? 82 : 104, (bx, bw) => {
+      App.UI.drawButton(ctx, bx, 74, bw, 32, '换批对手', {
+        r: 8, grad: ['#b45309', '#78350f'], border: '#fde047', fontSize: 10.5, loading: loading && !inSearch, loadingText: '匹配中', disabled: inSearch,
+      }, () => refresh(true));
+    });
+    pushRightBtn(adsOn ? 56 : 68, (bx, bw) => {
+      App.UI.drawButton(ctx, bx, 74, bw, 32, '战报', { r: 8, grad: ['#0369a1', '#0c4a6e'], border: '#bae6fd', fontSize: 11 }, () => { showLogs = true; });
+    });
+    pushRightBtn(adsOn ? 82 : 92, (bx, bw) => {
+      App.UI.drawButton(ctx, bx, 74, bw, 32, '风云榜', {
+        r: 8,
+        grad: ['#92400e', '#5c2408'],
+        border: '#fde68a',
+        fontSize: 11,
+      }, () => App.Main.goScene('rank', { tab: 'arena' }));
+    });
+    if (inSearch) {
+      pushRightBtn(adsOn ? 88 : 100, (bx, bw) => {
+        App.UI.drawButton(ctx, bx, 74, bw, 32, '重新搜索', {
+          r: 8, icon: 'search', grad: ['#0369a1', '#0c4a6e'], border: '#bae6fd', fontSize: 11, loading, loadingText: '查找中',
+        }, openSearchPrompt);
+      });
+      pushRightBtn(adsOn ? 86 : 96, (bx, bw) => {
+        App.UI.drawButton(ctx, bx, 74, bw, 32, '← 回天梯', {
+          r: 8, grad: ['#dc2626', '#991b1b'], border: '#fef08a', fontSize: 11,
+        }, () => {
+          searchKeyword = '';
+          searchMatches = [];
+          searchPage = 0;
+        });
+      });
+    } else {
+      const claimed = !info || info.rewardClaimed;
+      pushRightBtn(adsOn ? 90 : 102, (bx, bw) => {
+        App.UI.drawButton(ctx, bx, 74, bw, 32, claimed ? '今日已领奖' : '领排名奖励', {
+          r: 8, grad: ['#15803d', '#166534'], border: '#bbf7d0', fontSize: 10.5, disabled: claimed,
+        }, () => {
+          App.State.arenaReward().then((res) => { if (res.ok && res.arena) info = res.arena; });
+        });
+      });
+      pushRightBtn(adsOn ? 86 : 96, (bx, bw) => {
+        App.UI.drawButton(ctx, bx, 74, bw, 32, '搜ID/主公', {
+          r: 8, icon: 'search', grad: ['#0369a1', '#0c4a6e'], border: '#bae6fd', fontSize: 10.5, loading: false,
+        }, openSearchPrompt);
+      });
+      pushRightBtn(96, (bx, bw) => {
+        App.UI.drawButton(ctx, bx, 73, bw, 34, '真人对战', {
+          grad: ['#bc4627', '#78231b'], border: '#ffdf87', fontSize: 13.5,
+        }, () => App.Main.goScene('duel'));
+      });
+    }
 
-    App.UI.drawCloseButton(ctx, W - 74, 74, 32, () => App.Main.goScene('map'));
-
-    const cardW = 288;
+    const cardGap = 12;
+    const cardW = Math.floor((PW - 24 - cardGap * 2) / 3);
     const cardH = 396;
+    const cardStartX = PX + Math.round((PW - (cardW * 3 + cardGap * 2)) / 2);
     const displayList = inSearch
       ? searchMatches.slice(searchPage * 3, searchPage * 3 + 3)
       : matches.slice(0, 3);
 
     if (loading && !displayList.length) {
-      App.UI.drawPanelLoading(ctx, W / 2, 310, inSearch ? '正在查找主公军团…' : '正在搜寻天梯对手…');
+      App.UI.drawPanelLoading(ctx, PCX, 310, inSearch ? '正在查找主公军团…' : '正在搜寻天梯对手…');
     } else if (!displayList.length && info) {
       ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = '#92400e'; ctx.font = 'bold 16px "PingFang SC", serif';
-      ctx.fillText(info.rank === 1 ? '你已登顶天梯榜首，静候各路豪杰前来挑战！' : '暂时没有可挑战的对手，请稍后再试', W / 2, 310);
+      ctx.fillText(info.rank === 1 ? '你已登顶天梯榜首，静候各路豪杰前来挑战！' : '暂时没有可挑战的对手，请稍后再试', PCX, 310);
       ctx.restore();
     }
     displayList.forEach((m, idx) => {
-      const cx = 38 + idx * (cardW + 10);
+      const cx = cardStartX + idx * (cardW + cardGap);
       const cy = 124;
       const isSpar = !!m.spar;
       const hasRank = m.rank > 0 && m.rank < 9999;
@@ -239,14 +266,18 @@
       ctx.fillText(`防守阵容（Lv.${m.lv}）：`, cx + 14, cy + 88);
       ctx.restore();
 
-      (m.generals || []).slice(0, 5).forEach((gid, gIdx) => {
-        const px = cx + 13 + gIdx * 53;
+      const gens = (m.generals || []).slice(0, 5);
+      const genStep = Math.min(62, Math.floor((cardW - 26 - 50) / Math.max(1, Math.min(5, Math.max(gens.length, 3)) - 1)));
+      const gensRowW = gens.length > 0 ? (50 + (gens.length - 1) * genStep) : 0;
+      const genStartX = cx + Math.max(13, Math.round((cardW - gensRowW) / 2));
+      gens.forEach((gid, gIdx) => {
+        const px = genStartX + gIdx * genStep;
         App.Portraits.drawGeneralPortrait(ctx, gid, px, cy + 102, 50, { radius: 8, lineWidth: 1.8 });
         ctx.save();
         ctx.fillStyle = '#451a03';
         ctx.font = 'bold 10px "PingFang SC", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText((App.Config.GENERALS[gid] || {}).name || '', px + 25, cy + 168, 52);
+        ctx.fillText((App.Config.GENERALS[gid] || {}).name || '', px + 25, cy + 168, 56);
         ctx.restore();
       });
 

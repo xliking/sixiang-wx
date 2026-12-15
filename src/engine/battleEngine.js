@@ -14,8 +14,9 @@
   }
 
   function clampUnitX(battle, u, nextX) {
-    const minX = (u && u.side === 'player' && !u.isProp) ? getPlayerCampFrontX(battle) : 55;
-    const maxX = (u && u.side === 'enemy' && !u.isProp) ? getEnemyCampFrontX(battle) : (WORLD_W - 55);
+    // 攻守双方共用营门边界，避免突进后守军无法追到。
+    const minX = (battle.playerBase?.alive || u.side === 'player') ? getPlayerCampFrontX(battle) : 55;
+    const maxX = getEnemyCampFrontX(battle);
     return Math.max(minX, Math.min(maxX, nextX));
   }
 
@@ -55,7 +56,7 @@
   }
 
   function resolveBattleWeather(mode, level) {
-    const weathers = (App.Config.STRATAGEMS && App.Config.STRATAGEMS.weathers) || [];
+    const weathers = App.Config.WEATHERS || [];
     if (!weathers.length) return null;
     if (level && level.weatherId) {
       const explicit = weathers.find((w) => w.id === level.weatherId);
@@ -81,7 +82,7 @@
       'atkPct', 'hpPct', 'crit', 'critDmg', 'lifesteal', 'spdPct', 'startRage', 'resourceMult', 'soldierStatPct',
       'executeBonus', 'killRage', 'beastRageMult', 'beastPowerMult',
       'multiArrow', 'summonOnSkill', 'burnExplode', 'reviveOncePct', 'convertEnemyPct', 'arrowImmunePct',
-      'thornsPct', 'stratEnergyMult',
+      'thornsPct',
     ];
     (run.relics || []).forEach((rid) => {
       const rl = relicMap[rid];
@@ -305,7 +306,7 @@
         spdPct: (stats.spdPct || 0) + facSpdBonus,
         spd: 122 + (cfg.type === 'cavalry' ? 20 : 0),
         range: (cProf ? cProf.isRanged : (cfg.type === 'archer')) ? 200 : 54,
-        rage: Math.min(100, 25 + (stats.initRage || artBonus.activeRage || 0)), // ★ 开局蓄势怒气 + 套装与供奉法宝先机怒气！
+        rage: Math.min(100, 15 + (stats.initRage || artBonus.activeRage || 0)), // ★ 开局蓄势怒气 + 套装与供奉法宝先机怒气！
         atkTimer: 0.35,
         attackAnim: 0,
         runPhase: Math.random() * 6,
@@ -356,7 +357,7 @@
           spdPct: (gStats.spdPct || 0) + facSpdBonus,
           spd: 126 + (gCfg.type === 'cavalry' ? 20 : 0),
           range: (cProf ? cProf.isRanged : (gCfg.type === 'archer')) ? 200 : 54,
-          rage: Math.min(100, 40 + (gStats.initRage || 0)),
+          rage: Math.min(100, 20 + (gStats.initRage || 0)),
           atkTimer: 0.35,
           attackAnim: 0,
           runPhase: Math.random() * 6,
@@ -408,7 +409,7 @@
         spdPct: bStats.spdPct || 0,
         spd: 106,
         range: 74,
-        rage: Math.min(100, 25 + (bStats.initRage || 0)), // 神兽初始灵气 + 兽装先机怒气
+        rage: Math.min(100, 15 + (bStats.initRage || 0)), // 神兽初始灵气 + 兽装先机怒气
         atkTimer: 0.45,
         attackAnim: 0,
         runPhase: 0,
@@ -842,17 +843,6 @@
       ? makeBattleArtifact('enemy', arenaMatch.activeArtifactId, arenaMatch.activeArtifactLv || 1, WORLD_W - 336, 148)
       : null;
 
-    // 奇兵计略卡能量与槽位初始化
-    const stCfg = App.Config.STRATAGEMS || {};
-    const equippedStratCards = App.State.getEquippedStratagems ? App.State.getEquippedStratagems() : [];
-    const stratagemState = {
-      energy: stCfg.initEnergy != null ? stCfg.initEnergy : 16,
-      maxEnergy: stCfg.maxEnergy || 100,
-      energyPerSec: stCfg.energyPerSec || 2.8,
-      killEnergy: stCfg.killEnergy || 2,
-      cards: equippedStratCards.map((c) => Object.assign({}, c, { cdLeft: 0 })),
-    };
-
     // 重型攻城器械营初始化（冲城百战车 / 霹雳投石车 / 塞门拒马桩），开局预热三款手绘器械原画贴图
     if (!noTroops && App.Assets && App.Assets.get) {
       ['prop_siege_ram', 'prop_siege_catapult', 'prop_siege_caltrop'].forEach((k) => App.Assets.get(k));
@@ -901,7 +891,6 @@
       activeFourSymbols: bondSummary.activeFourSymbols || [],
       activeBonds: bondSummary.activeBonds || [],
       weather,
-      stratagemState,
       siegeState,
       comboState,
       _enemySiegeSpawned: false,
@@ -1083,7 +1072,7 @@
           u.shieldTimer = Math.max(u.shieldTimer || 0, 16.0);
         }
         if (bz.startRage > 0 && u.kind === 'general') {
-          u.rage = Math.min(100, (u.rage || 0) + bz.startRage);
+          gainRage(u, bz.startRage);
         }
       }
     });
@@ -1109,9 +1098,10 @@
         onDetonate: () => {
           const lead = battle.units.find((p) => p.alive && p.side === 'player' && p.kind === 'general');
           if (!lead) return;
+          const cast = newSkillCast(battle, lead);
           spawnSparks(battle, 980, 270, '#fde047', 22);
           battle.units.filter((e) => e.alive && e.side === 'enemy' && !e.isMainBase).slice(0, 6).forEach((e) => {
-            dealDamage(battle, lead, e, 0.55, { fromSkill: true, sparkColor: '#fde047' });
+            dealDamage(battle, lead, e, 0.55, { fromSkill: true, cast, sparkColor: '#fde047' });
           });
         },
       });
@@ -1433,7 +1423,7 @@
         u.shieldTimer = Math.max(u.shieldTimer || 0, 14.0);
       }
       if (mods.startRage > 0 && u.kind === 'general') {
-        u.rage = Math.min(100, (u.rage || 0) + mods.startRage);
+        gainRage(u, mods.startRage);
       }
     });
   }
@@ -1471,7 +1461,7 @@
         u.shieldTimer = Math.max(u.shieldTimer || 0, 14.0);
       }
       if (pick.startRage && u.kind === 'general') {
-        u.rage = Math.min(100, (u.rage || 0) + pick.startRage);
+        gainRage(u, pick.startRage);
       }
     });
     syncPaused(battle);
@@ -1548,6 +1538,51 @@
     u.engageSlotY = ((uid % 5) - 2) * 12;
     u.rangeJitter = ((uid * 7) % 11) - 5;
     return u;
+  }
+
+  // 主线战斗内的临时状态。保留原武将引用，避免改变存档和战后招降目标。
+  function captureGeneral(battle, target) {
+    if (battle.mode !== 'city' || battle.special || battle.level?.raid || battle.status !== 'fighting'
+        || battle.capturedOnce || target.kind !== 'general' || target.side !== 'player'
+        || target.hp > 0 || areAllPlayerGeneralsDead(battle)) return false;
+    battle.capturedOnce = true;
+    battle.prisoner = { unit: target, seconds: 18, totalSeconds: 18, remaining: 3, cost: 60 };
+    target.alive = false;
+    target.hp = 0;
+    if (battle.aimingUnit === target) battle.aimingUnit = null;
+    showBanner(battle, target.name + '被俘', '击败三名敌军或用粮救援，超时将叛逃', '#fbbf24', target.id);
+    return true;
+  }
+
+  function resolvePrisoner(battle, action, dt) {
+    const p = battle.prisoner;
+    if (!p || battle.mode !== 'city' || battle.status !== 'fighting') return;
+    if (action === 'ransom') {
+      if (battle.paused || !(battle.food >= p.cost)) return;
+      battle.food -= p.cost;
+    } else if (action === 'kill') {
+      if (--p.remaining > 0) return;
+    } else if (action === 'tick') {
+      p.seconds -= dt;
+      if (p.seconds > 0) return;
+    } else return;
+    battle.prisoner = null;
+    const u = p.unit;
+    const defect = action === 'tick';
+    const restored = {
+      alive: true, hp: Math.max(1, Math.round(u.maxHp * 0.4)), rage: 0,
+      x: defect ? WORLD_W - 360 : 370, facing: defect ? -1 : 1,
+      stunTimer: 0, freezeTimer: 0, poisonTimer: 0, burnTimer: 0, atkTimer: 1,
+      shieldHp: 0, target: null, moving: false
+    };
+    if (defect) {
+      const enemy = Object.assign({}, u, restored, {
+        uid: battle.uidCounter++, side: 'enemy', isBoss: false, name: '叛将·' + u.name
+      });
+      battle.units.push(enemy);
+    } else Object.assign(u, restored);
+    showBanner(battle, u.name + (defect ? '叛逃' : '获救'), defect ? '本局转投敌军，战后归队' : '已恢复四成生命，重新参战',
+      defect ? '#f87171' : '#86efac', u.id);
   }
 
   // 判定我方出战武将是否已全部战死（我方武将全部战死即对局失败）
@@ -1750,6 +1785,97 @@
     return bestSoldier || bestOther;
   }
 
+  // 同一施法共享额度，包括延迟结算的持续伤害。旧服未下发新增字段时沿用初版平衡值。
+  function newSkillCast(battle, caster) {
+    battle.skillCastId = (battle.skillCastId || 0) + 1;
+    return { id: battle.skillCastId, caster, soldiers: 0, killRage: 0, tigerRage: 0, refunded: 0 };
+  }
+
+  function cooldownLeft(battle, unit) {
+    const left = (unit.ultimateReadyAt || 0) - (battle.rageTime || 0);
+    return left > 1e-8 ? left : 0;
+  }
+
+  function canCastUltimate(battle, unit) {
+    return !!(unit && unit.alive && unit.rage >= 100 && battle.status === 'fighting'
+      && !cooldownLeft(battle, unit) && !syncPaused(battle));
+  }
+
+  function beginUltimate(battle, unit) {
+    const p = App.Config.PARAMS;
+    const seconds = unit.kind === 'beast' ? (p.rageBeastCooldown ?? 5) : (p.rageGeneralCooldown ?? 3);
+    unit.ultimateReadyAt = (battle.rageTime || 0) + seconds;
+    unit.rage = 0;
+    return newSkillCast(battle, unit);
+  }
+
+  function rageGainScale() {
+    return Math.min(100, Math.max(0, App.Config.PARAMS.rageGainPercent ?? 30)) / 100;
+  }
+
+  // 击杀各档按基础值累计，实际入账和受击、返怒上限统一按百分比折算。
+  function gainRage(unit, amount, cast, remaining = 100) {
+    if (!(amount > 0) || unit.rage == null || !unit.alive) return 0;
+    const scale = rageGainScale();
+    let gain = Math.min(100 - unit.rage, amount * scale, remaining);
+    if (gain <= 0) return 0;
+    if (cast && unit === cast.caster) {
+      gain = Math.min(gain, Math.max(0, (App.Config.PARAMS.rageRefundCap ?? 40) * scale - cast.refunded));
+      cast.refunded += gain;
+    }
+    unit.rage = Math.round((unit.rage + gain) * 1e6) / 1e6;
+    return gain;
+  }
+
+  function gainHitRage(battle, unit) {
+    if (unit.rage == null || unit.rage >= 100 || unit.kind === 'soldier') return;
+    const p = App.Config.PARAMS;
+    const now = battle.rageTime || 0;
+    const hits = unit.rageHits || (unit.rageHits = []);
+    while (hits.length && now - hits[0].time >= 1 - 1e-8) hits.shift();
+    const remaining = (p.rageHitCap ?? 8) * rageGainScale() - hits.reduce((sum, hit) => sum + hit.gain, 0);
+    const gain = gainRage(unit, p.rageHit ?? 2, null, remaining);
+    if (gain > 0) hits.push({ time: now, gain });
+  }
+
+  function gainKillRage(battle, attacker, target, cast) {
+    if (attacker.rage == null || !attacker.alive || target.isProp || target.isMainBase
+        || !['general', 'beast', 'soldier'].includes(target.kind)) return;
+    const p = App.Config.PARAMS;
+    const player = attacker.side === 'player';
+    const tiger = player && battle.lineupMechs && battle.lineupMechs.baihu_execute_rend;
+    const bonus = player && battle.bazhenMods ? (battle.bazhenMods.killRage || 0) : 0;
+    const elite = target.kind !== 'soldier';
+    const extra = tiger ? (p.rageTigerKill ?? 4) : 0;
+    if (!cast) {
+      gainRage(attacker, (elite ? (p.rageEliteKill ?? 12) : (p.rageSoldierKill ?? 5)) + bonus + extra);
+      return;
+    }
+    let base = p.rageSkillElite ?? 8;
+    if (!elite) {
+      const n = ++cast.soldiers;
+      base = n <= (p.rageTierOneEnd ?? 3) ? (p.rageTierOne ?? 4)
+        : n <= (p.rageTierTwoEnd ?? 6) ? (p.rageTierTwo ?? 2)
+        : n <= (p.rageTierThreeEnd ?? 10) ? (p.rageTierThree ?? 1) : 0;
+    }
+    const normal = Math.min(base + bonus, Math.max(0, (p.rageSkillKillCap ?? 22) - cast.killRage));
+    const tigerGain = Math.min(extra, Math.max(0, (p.rageTigerCap ?? 10) - cast.tigerRage));
+    cast.killRage += normal;
+    cast.tigerRage += tigerGain;
+    gainRage(attacker, normal + tigerGain, cast);
+  }
+
+  // 同类持续伤害取最高 DPS，刷新较弱效果只延时，不抢走击杀归属。
+  const dotSources = new WeakMap();
+  function setDotPower(unit, type, dps, cast) {
+    const key = type + 'Dps';
+    if (unit[type + 'Timer'] > 0 && unit[key] > dps) return;
+    unit[key] = dps;
+    let sources = dotSources.get(unit);
+    if (!sources) dotSources.set(unit, sources = {});
+    sources[type] = cast;
+  }
+
   function dealDamage(battle, attacker, target, mult, opts) {
     if (!target || !target.alive) return 0;
     const o = opts || {};
@@ -1812,12 +1938,12 @@
     if (!o.fromDot && attacker.side === 'player' && !target.isProp) {
       const burnCoeff = (bzMods.burnOnHit || 0) + (mechs.zhuque_fire_chain ? 0.12 : 0) + (mechs.nanman_fury ? 0.10 : 0);
       if (burnCoeff > 0) {
-        target.burnDps = Math.max(target.burnDps || 0, Math.round(effAtk * burnCoeff * getSideFireMult(battle, 'player')));
+        setDotPower(target, 'burn', Math.round(effAtk * burnCoeff * getSideFireMult(battle, 'player')), o.cast);
         target.burnTimer = Math.max(target.burnTimer || 0, mechs.sidu_inferno ? 5.0 : 4.0);
       }
       if (mechs.qinglong_poison_thunder && Math.random() < 0.35) {
         const pScale = mechs.poison_heal ? 1.15 : 1.0;
-        target.poisonDps = Math.max(target.poisonDps || 0, Math.round(effAtk * 0.12 * pScale));
+        setDotPower(target, 'poison', Math.round(effAtk * 0.12 * pScale), o.cast);
         target.poisonTimer = Math.max(target.poisonTimer || 0, 4.0);
       }
       if (mechs.baihu_execute_rend) {
@@ -1847,13 +1973,13 @@
     if (isCrit) {
       dmg *= (1.5 + (attacker.critDmg || 0) + (o.bonusCritDmg || 0));
       if (!o.fromDot && attacker.side === 'player' && mechs.wuhu_rend && !target.isProp) {
-        target.bleedDps = Math.max(target.bleedDps || 0, Math.round(effAtk * 0.12));
+        setDotPower(target, 'bleed', Math.round(effAtk * 0.12), o.cast);
         target.bleedTimer = Math.max(target.bleedTimer || 0, 4.0);
       }
       if (!o.fromDot && !o.fromChain && attacker.side === 'player' && mechs.zhuque_fire_chain && target.burnTimer > 0) {
         battle.units.filter((u) => u.alive && u !== target && u.side === target.side && !u.isProp && Math.hypot(u.x - target.x, u.y - target.y) <= 150)
           .slice(0, 2).forEach((nu) => {
-            nu.burnDps = Math.max(nu.burnDps || 0, target.burnDps || 20);
+            setDotPower(nu, 'burn', target.burnDps || 20, dotSources.get(target)?.burn);
             nu.burnTimer = Math.max(nu.burnTimer || 0, 3.0);
             const splash = Math.max(10, Math.round(dmg * 0.18));
             nu.hp = Math.max(1, nu.hp - splash);
@@ -1946,8 +2072,7 @@
     if (target.knockX !== undefined) {
       target.knockX = hitDir * (isCrit ? 7.2 : 4.2);
     }
-    // 受击适度积攒怒气 (+3.8)，配合普攻约7.5秒集满绝技
-    if (target.rage !== undefined) target.rage = Math.min(100, target.rage + 3.8);
+    gainHitRage(battle, target);
 
     if (o.fromSkill) {
       spawnSparks(battle, target.x, target.y - 32, o.sparkColor || '#fde047', isCrit ? 12 : 7);
@@ -2103,7 +2228,10 @@
         return dmg;
       }
 
+      if (captureGeneral(battle, target)) return dmg;
       target.alive = false;
+      if (battle.prisoner && target.side === 'enemy' && attacker.side === 'player'
+          && (target.kind === 'soldier' || target.kind === 'general')) resolvePrisoner(battle, 'kill');
       spreadVenomOnDeath(battle, target);
 
       // 赤壁连环火油：灼烧敌军阵亡发生烈焰殉爆
@@ -2114,7 +2242,7 @@
           .slice(0, 4).forEach((eu) => {
             const exDmg = Math.max(20, Math.round((attacker.atk || 60) * bzMods.burnExplode));
             eu.hp = Math.max(1, eu.hp - exDmg);
-            eu.burnDps = Math.max(eu.burnDps || 0, target.burnDps || 30);
+            setDotPower(eu, 'burn', target.burnDps || 30, dotSources.get(target)?.burn);
             eu.burnTimer = Math.max(eu.burnTimer || 0, 4.0);
             addFloatText(battle, eu.x, eu.y - 56, `殉爆-${exDmg}`, '#fb923c');
           });
@@ -2132,21 +2260,12 @@
         }
       }
 
-      // 白虎破军流击杀回血回怒 + 奇兵计略军略值获取
-      if (attacker.side === 'player') {
-        if (mechs.baihu_execute_rend && attacker.alive && !attacker.isProp) {
-          attacker.hp = Math.min(attacker.maxHp, attacker.hp + Math.round(attacker.maxHp * 0.04));
-          if (attacker.rage !== undefined) attacker.rage = Math.min(100, attacker.rage + 6);
-        }
-        if (battle.stratagemState && target.side === 'enemy') {
-          battle.stratagemState.energy = Math.min(battle.stratagemState.maxEnergy, battle.stratagemState.energy + (battle.stratagemState.killEnergy || 2));
-        }
+      // 白虎破军流击杀回血
+      if (attacker.side === 'player' && mechs.baihu_execute_rend && attacker.alive && !attacker.isProp) {
+        attacker.hp = Math.min(attacker.maxHp, attacker.hp + Math.round(attacker.maxHp * 0.04));
       }
 
-      if (attacker.rage !== undefined) {
-        const extraKillRage = (attacker.side === 'player' && battle.bazhenMods && battle.bazhenMods.killRage) ? battle.bazhenMods.killRage : 0;
-        attacker.rage = Math.min(100, attacker.rage + 6 + extraKillRage);
-      }
+      gainKillRage(battle, o.cast ? o.cast.caster : attacker, target, o.cast);
       if (target.kind) {
         battle.dyingUnits.push(Object.assign({}, target, { dieTimer: 0.55, maxDie: 0.55 }));
       }
@@ -2305,11 +2424,11 @@
   }
 
   function triggerPlayerGeneralSkill(battle, caster) {
-    if (!caster || !caster.alive || caster.rage < 100 || battle.status !== 'fighting') return false;
     if (syncPaused(battle)) {
       if (App.UI) App.UI.showToast('战局已暂停，请先点击【继续】恢复作战', '#fde047');
       return false;
     }
+    if (!canCastUltimate(battle, caster)) return false;
     const cfg = caster.cfg || {};
     const isPureSupport = cfg.skillPower === 0;
     // ★ 纯群疗/回春辅助与全屏大招直接点击立即施放，无需繁琐选点！
@@ -2353,7 +2472,7 @@
     if (!hosts.length) return;
     spawnSparks(battle, deadUnit.x, deadUnit.y - 28, '#a3e635', 14);
     hosts.slice(0, 2).forEach((hu) => {
-      hu.poisonDps = Math.max(hu.poisonDps || 0, dps);
+      setDotPower(hu, 'poison', dps, dotSources.get(deadUnit)?.poison);
       hu.poisonTimer = Math.max(hu.poisonTimer || 0, remSec);
       hu.poisonSpread = true;
       hu.healCutPct = Math.max(hu.healCutPct || 0, cut);
@@ -2362,8 +2481,8 @@
   }
 
   function executeGeneralSkillAt(battle, caster, worldX, worldY) {
-    if (!caster || !caster.alive) return false;
-    caster.rage = 0;
+    if (!canCastUltimate(battle, caster)) return false;
+    const cast = beginUltimate(battle, caster);
     caster.attackAnim = 1.0;
     caster.castAnim = 0.85;
     battle.aimingUnit = null;
@@ -2567,24 +2686,24 @@
     if (mech.teamRageGrant) {
       allies.forEach((a) => {
         if (a !== caster && a.kind === 'general' && a.rage !== undefined) {
-          a.rage = Math.min(100, a.rage + mech.teamRageGrant);
-          addFloatText(battle, a.x, a.y - 68, `怒气+${mech.teamRageGrant}`, '#fde047');
+          const gain = gainRage(a, mech.teamRageGrant);
+          if (gain) addFloatText(battle, a.x, a.y - 68, `怒气+${Math.round(gain * 10) / 10}`, '#fde047');
         }
       });
     }
     if (mech.selfRageRefund) {
-      caster.rage = Math.min(100, (caster.rage || 0) + mech.selfRageRefund);
+      gainRage(caster, mech.selfRageRefund, cast);
     }
     if (caster.side === 'player' && battle.bazhenMods) {
       if (battle.bazhenMods.rageRefund > 0) {
-        caster.rage = Math.min(100, (caster.rage || 0) + battle.bazhenMods.rageRefund);
-        addFloatText(battle, caster.x, caster.y - 76, `锦囊返怒+${battle.bazhenMods.rageRefund}`, '#fde047');
+        const gain = gainRage(caster, battle.bazhenMods.rageRefund, cast);
+        if (gain) addFloatText(battle, caster.x, caster.y - 76, `锦囊返怒+${Math.round(gain * 10) / 10}`, '#fde047');
       }
       if (battle.bazhenMods.skillChainLightning > 0 && enemies.length > 0) {
         const boltTargets = enemies.filter((e) => !e.isMainBase).slice(0, 3);
         boltTargets.forEach((bt) => {
           spawnSparks(battle, bt.x, bt.y - 36, '#c084fc', 10);
-          dealDamage(battle, caster, bt, battle.bazhenMods.skillChainLightning, { fromSkill: true, sparkColor: '#c084fc' });
+          dealDamage(battle, caster, bt, battle.bazhenMods.skillChainLightning, { fromSkill: true, cast, sparkColor: '#c084fc' });
           addFloatText(battle, bt.x, bt.y - 80, '⚡奇策落雷!', '#e9d5ff');
         });
       }
@@ -2599,7 +2718,7 @@
         if (mech.rageDrain && topGen.rage !== undefined) {
           const drained = Math.min(topGen.rage, mech.rageDrain);
           topGen.rage -= drained;
-          caster.rage = Math.min(100, (caster.rage || 0) + Math.round(drained * 0.5));
+          gainRage(caster, Math.round(drained * 0.5), cast);
         }
         addFloatText(battle, topGen.x, topGen.y - 84, '★倾城魅惑!', '#f472b6', true);
       }
@@ -2653,7 +2772,7 @@
 
         if (mech.poisonDpsPct && !e.isProp) {
           const coreBoost = (mech.targetCorePoison && e.kind === 'general') ? 1.25 : 1.0;
-          e.poisonDps = Math.max(e.poisonDps || 0, Math.round(caster.atk * mech.poisonDpsPct * coreBoost));
+          setDotPower(e, 'poison', Math.round(caster.atk * mech.poisonDpsPct * coreBoost), cast);
           e.poisonTimer = Math.max(e.poisonTimer || 0, debuffSec);
           e.poisonSpread = !!(e.poisonSpread || mech.poisonSpread);
           e.healCutPct = Math.max(e.healCutPct || 0, mech.healCutPct || 0.45);
@@ -2661,6 +2780,7 @@
 
         const isFireSkill = cfg.skillElement === 'fire' || cfg.skillType === 'fire_aoe';
         const dmgOpts = {
+          cast,
           fromSkill: true,
           isFire: isFireSkill,
           sparkColor: skillSparkCol,
@@ -2719,12 +2839,12 @@
         const burnScale = (mech.burnDpsPct || 0) + ((caster.boundBeastCfg && caster.boundBeastCfg.bondFireBurn) || 0);
         if (burnScale > 0 && !e.isProp) {
           const fireMult = getSideFireMult(battle, caster.side);
-          e.burnDps = Math.max(e.burnDps || 0, Math.round(caster.atk * burnScale * fireMult));
+          setDotPower(e, 'burn', Math.round(caster.atk * burnScale * fireMult), cast);
           e.burnTimer = Math.max(e.burnTimer || 0, mech.burnDpsPct ? debuffSec : 4.0);
           if (e.kind === 'general') addFloatText(battle, e.x, e.y - 72, '🔥灼烧!', '#fb923c');
         }
         if (mech.bleedDpsPct && !e.isProp) {
-          e.bleedDps = Math.max(e.bleedDps || 0, Math.round(caster.atk * mech.bleedDpsPct));
+          setDotPower(e, 'bleed', Math.round(caster.atk * mech.bleedDpsPct), cast);
           e.bleedTimer = Math.max(e.bleedTimer || 0, debuffSec);
           if (e.kind === 'general') addFloatText(battle, e.x, e.y - 72, '🩸撕裂!', '#fb7185');
         }
@@ -2737,7 +2857,7 @@
       battle.towers.forEach((t) => {
         if (t.alive && t.side === enemySide && (isFull ? Math.abs(t.x - vfxX) <= hitRadius : Math.hypot(t.x - vfxX, t.y - vfxY) <= 205)) {
           const twMult = baseDmgScale * 0.82 * (mech.towerBonusDmg ? (1 + mech.towerBonusDmg) : 1);
-          dealDamage(battle, caster, t, twMult, { fromSkill: true, sparkColor: skillSparkCol });
+          dealDamage(battle, caster, t, twMult, { fromSkill: true, cast, sparkColor: skillSparkCol });
         }
       });
     }
@@ -2746,12 +2866,12 @@
     if (caster.side === 'player') {
       const lMechs = battle.lineupMechs || {};
       const bzMods = battle.bazhenMods || {};
-      // 青龙苍雷毒木流：施放绝技为全队回复 6 / 10 点怒气
+      // 青龙苍雷毒木流：施放绝技为队友回怒
       if (lMechs.qinglong_poison_thunder) {
         const rgGain = lMechs.qinglong_poison_thunder >= 2 ? 10 : 6;
         allies.forEach((au) => {
           if (au !== caster && au.kind === 'general' && au.rage !== undefined) {
-            au.rage = Math.min(100, au.rage + rgGain);
+            gainRage(au, rgGain);
           }
         });
         addFloatText(battle, caster.x, caster.y - 86, `🐉青龙聚怒+${rgGain}!`, '#34d399');
@@ -2759,7 +2879,7 @@
       // 卧龙凤雏：额外引发八卦天火震爆
       if (lMechs.wolong_blast && enemies.length > 0) {
         enemies.filter((e) => e.alive && !e.isMainBase && Math.abs(e.x - vfxX) <= 220).slice(0, 4).forEach((e) => {
-          dealDamage(battle, caster, e, 0.55, { fromSkill: true, isFire: true, sparkColor: '#fb923c' });
+          dealDamage(battle, caster, e, 0.55, { fromSkill: true, cast, isFire: true, sparkColor: '#fb923c' });
         });
         addFloatText(battle, vfxX, vfxY - 76, '☯卧龙凤雏震爆!', '#fde047', true);
       }
@@ -2798,14 +2918,14 @@
   }
 
   function castBeastUltimate(battle, beastUnit) {
-    if (!beastUnit || !beastUnit.alive || battle.status !== 'fighting') return false;
+    if (!canCastUltimate(battle, beastUnit)) return false;
     const bCfg = beastUnit.beastCfg || App.Config.BEASTS[beastUnit.id];
     const enemySide = beastUnit.side === 'player' ? 'enemy' : 'player';
     const rawTargets = battle.units.filter((u) => u.alive && u.side === enemySide && (!u.isMainBase || Math.abs(u.x - beastUnit.x) <= 320));
     const enemyTowers = battle.towers.filter((tw) => tw.alive && tw.side === enemySide);
     if (!rawTargets.length && !enemyTowers.length) return false;
 
-    beastUnit.rage = 0;
+    const cast = beginUltimate(battle, beastUnit);
     beastUnit.attackAnim = 1.0;
     beastUnit.castAnim = 0.92;
 
@@ -2852,13 +2972,13 @@
     const isFireBeast = elemMap[beastUnit.id] === 'fire';
 
     targets.slice(0, 8).forEach((t) => {
-      dealDamage(battle, beastUnit, t, hitMult, { fromSkill: true, isFire: isFireBeast, sparkColor: bCfg.glow || '#fde047' });
+      dealDamage(battle, beastUnit, t, hitMult, { fromSkill: true, cast, isFire: isFireBeast, sparkColor: bCfg.glow || '#fde047' });
       if (t.alive && stunDur > 0) {
         t.stunTimer = Math.max(t.stunTimer, stunDur);
       }
     });
     enemyTowers.forEach((tw) => {
-      dealDamage(battle, beastUnit, tw, 1.45 * bSkillMult, { fromSkill: true, isFire: isFireBeast, sparkColor: bCfg.glow || '#fde047' });
+      dealDamage(battle, beastUnit, tw, 1.45 * bSkillMult, { fromSkill: true, cast, isFire: isFireBeast, sparkColor: bCfg.glow || '#fde047' });
     });
 
     const allies = battle.units.filter((a) => a.alive && a.side === beastUnit.side && !a.isMainBase);
@@ -2897,8 +3017,8 @@
       const rg = rageGrantMap[beastUnit.id];
       allies.forEach((a) => {
         if (a.kind === 'general') {
-          a.rage = Math.min(100, (a.rage || 0) + rg);
-          addFloatText(battle, a.x, a.y - 68, `怒气+${rg}`, '#fde047');
+          const gain = gainRage(a, rg);
+          if (gain) addFloatText(battle, a.x, a.y - 68, `怒气+${Math.round(gain * 10) / 10}`, '#fde047');
         }
       });
     }
@@ -3129,6 +3249,7 @@
       if (!hitList.length && nearTowers[0]) hitList.push(nearTowers[0]);
 
       const casterRef = gens[0] || allies[0];
+      const cast = newSkillCast(battle, casterRef);
       const qBase = relic.quality === 'gold' ? 0.90 : (relic.quality === 'purple' ? 0.74 : 0.60);
       const dmgScale = qBase * (1 + (relic.lv - 1) * 0.03);
 
@@ -3150,6 +3271,7 @@
         });
         if (casterRef) {
           dealDamage(battle, casterRef, t, dmgScale * (idx === 0 ? 1.0 : 0.72), {
+            cast,
             fromSkill: true,
             sparkColor: relic.color,
           });
@@ -3186,6 +3308,8 @@
     }
     const aimSlow = battle.aimingUnit ? 0.2 : 1.0;
     const dt = activeRaw * (battle.speedMult * aimSlow);
+    if (battle.prisoner && dt > 0) resolvePrisoner(battle, 'tick', dt);
+    if (battle.status === 'fighting') battle.rageTime = (battle.rageTime || 0) + dt;
     const fxDt = battle.status === 'fighting' ? dt : activeRaw;
 
     if (battle.shakeTimer > 0) battle.shakeTimer = Math.max(0, battle.shakeTimer - fxDt);
@@ -3250,7 +3374,7 @@
                     sparkColor: '#fb923c',
                   });
                   if (eu.alive && !eu.isProp) {
-                    eu.burnDps = Math.max(eu.burnDps || 0, Math.round((p.attacker.atk || 80) * bDpsPct));
+                    setDotPower(eu, 'burn', Math.round((p.attacker.atk || 80) * bDpsPct));
                     eu.burnTimer = Math.max(eu.burnTimer || 0, bSec);
                   }
                 }
@@ -3347,16 +3471,8 @@
     if (battle.enemyArtifact && battle.status === 'fighting') updateSingleBattleArtifact(battle, battle.enemyArtifact, dt, activeRaw);
     if (battle.status !== 'fighting') return;
 
-    // ★ 奇兵计略卡军略值自然增长与冷却倒计时 + 羁绊周期被动（江东双璧回春 / 乱世苍生感召黄巾）
+    // 战场冷却、合击蓄力与羁绊周期被动
     if (battle.introTimer <= 0) {
-      if (battle.stratagemState) {
-        const stState = battle.stratagemState;
-        const sealMult = 1 + ((battle.bazhenMods && battle.bazhenMods.stratEnergyMult) || 0);
-        stState.energy = Math.min(stState.maxEnergy || 100, (stState.energy || 0) + (stState.energyPerSec || 4.5) * sealMult * dt);
-        (stState.cards || []).forEach((c) => {
-          if (c.cdLeft > 0) c.cdLeft = Math.max(0, c.cdLeft - dt);
-        });
-      }
       if (battle.enemySpawnFreezeTimer > 0) {
         battle.enemySpawnFreezeTimer = Math.max(0, battle.enemySpawnFreezeTimer - dt);
       }
@@ -3652,6 +3768,7 @@
       if (u.hitFlash > 0) u.hitFlash -= dt;
       if (u.hitRecoil > 0) u.hitRecoil = Math.max(0, u.hitRecoil - dt * 5.8);
       if (u.isProp && !u.isRam && !u.isCatapult) return; // 宝箱车、帅帐、粮车、拒马桩不主动移动攻击
+      u.x = clampUnitX(battle, u, u.x);
       if (u.knockX) {
         u.knockX *= Math.max(0, 1 - dt * 14);
         if (Math.abs(u.knockX) < 0.1) u.knockX = 0;
@@ -3720,6 +3837,10 @@
             }
             if (u.hp <= 0) {
               u.alive = false;
+              const type = poisonTick >= burnTick && poisonTick >= bleedTick ? 'poison'
+                : burnTick >= bleedTick ? 'burn' : 'bleed';
+              const cast = dotSources.get(u)?.[type];
+              if (cast) gainKillRage(battle, cast.caster, u, cast);
               spreadVenomOnDeath(battle, u);
               if (u.kind) battle.dyingUnits.push(Object.assign({}, u, { dieTimer: 0.55, maxDie: 0.55 }));
               checkBattleEnd(battle);
@@ -3734,8 +3855,7 @@
         battle.autoSkill
         && u.side === 'player'
         && u.kind === 'general'
-        && (u.rage || 0) >= 100
-        && battle.status === 'fighting'
+        && canCastUltimate(battle, u)
         && battle.introTimer <= 0
         && (u.stunTimer || 0) <= 0
         && (u.petrifyTimer || 0) <= 0
@@ -3765,8 +3885,7 @@
         battle.autoBeast !== false
         && u.side === 'player'
         && u.kind === 'beast'
-        && (u.rage || 0) >= 100
-        && battle.status === 'fighting'
+        && canCastUltimate(battle, u)
         && battle.introTimer <= 0
         && (u.stunTimer || 0) <= 0
         && (u.petrifyTimer || 0) <= 0
@@ -3811,7 +3930,7 @@
                 maxLife: 0.28,
               });
             }
-            if (u.side === 'enemy' && u.kind === 'general' && u.rage >= 100) {
+            if (u.side === 'enemy' && u.kind === 'general' && canCastUltimate(battle, u)) {
               const isEnemyPureHeal = u.cfg && u.cfg.skillPower === 0;
               const enemyTeamWounded = !isEnemyPureHeal || battle.units.some((ea) => ea.alive && ea.side === 'enemy' && !ea.isProp && ea.hp < ea.maxHp * 0.86);
               if (enemyTeamWounded) {
@@ -3914,10 +4033,11 @@
                   maxLife: 1.55,
                 });
                 showBanner(battle, `${u.name} · ${u.beastCfg.skillName}`, `毁天灭地${u.beastCfg.tierName || '神兽'}神威爆发！`, u.beastCfg.glow, null, u.id);
+                const cast = newSkillCast(battle, u);
                 spawnSparks(battle, zx, zy - 20, u.beastCfg.glow, 26);
                 battle.units.filter((p) => p.alive && p.side === 'player').forEach((p) => {
                   if (Math.hypot(p.x - zx, (p.y - zy) * 1.2) <= 165) {
-                    dealDamage(battle, u, p, 2.25, { fromSkill: true });
+                    dealDamage(battle, u, p, 2.25, { fromSkill: true, cast });
                     if (p.alive) p.stunTimer = Math.max(p.stunTimer, 1.5);
                   }
                 });
@@ -3930,7 +4050,6 @@
 
       if (u.side === 'player' && u.kind === 'general') {
         if (battle.order === 'hold') {
-          u.x = clampUnitX(battle, u, u.x);
           u.moving = false;
           u.inCombat = false;
           u.facing = 1;
@@ -3986,12 +4105,22 @@
       const effRange = Math.max(38, baseRange) + targetBodyPad + selfBodyPad;
       const effAtkSpd = (pDis ? (pDis.atkSpdMult || 1) : 1) * spdBoost;
 
-      if (dist > effRange && u.atkProg === 0) {
-        u.inCombat = dist < effRange + 65;
+      // 索敌仍按中心点排序。近战打营门，远程仅在抵达营门后改用门口判距。
+      let aimX = target.x;
+      let attackDist = dist;
+      if (target.isMainBase) {
+        const gateX = clampUnitX(battle, u, target.x);
+        if (u.range <= 100 || u.x === gateX) {
+          aimX = gateX;
+          attackDist = Math.hypot(aimX - u.x, (target.y - u.y) * 1.15);
+        }
+      }
+      if (attackDist > effRange && u.atkProg === 0) {
+        u.inCombat = attackDist < effRange + 65;
         const aimY = u.range <= 90
           ? Math.max(LANE_MIN_Y, Math.min(LANE_MAX_Y, target.y + (u.engageSlotY || 0)))
           : target.y;
-        const dx = target.x - u.x;
+        const dx = aimX - u.x;
         const dy = aimY - u.y;
         const len = Math.max(1, Math.hypot(dx, dy));
         const headwind = (pDis && pDis.pushBack) ? -pDis.pushBack : 0;
@@ -4049,12 +4178,13 @@
           u.atkReleased = false;
           u.atkTarget = target;
           if (u.kind === 'general' || u.kind === 'beast') {
-            let rGain = u.side === 'player' ? 13.5 : 11.5;
+            const p = App.Config.PARAMS;
+            let rGain = u.side === 'player' ? (p.rageAttack ?? 12) : (p.rageEnemyAttack ?? 11);
             if (battle.weather && battle.weather.rageGainMult) rGain *= battle.weather.rageGainMult;
             if (u.side === 'player' && u.kind === 'beast' && battle.bazhenMods && battle.bazhenMods.beastRageMult) {
               rGain *= (1 + battle.bazhenMods.beastRageMult);
             }
-            u.rage = Math.min(100, (u.rage || 0) + rGain);
+            gainRage(u, rGain);
           }
         }
       }
@@ -4143,253 +4273,6 @@
     if (App.UI) {
       App.UI.showToast(nextAuto ? '已开启【神兽自动降临】（满怒自动释放）' : '已切换【神兽手动召唤】（满怒点击头像释放）', '#67e8f9');
     }
-    return true;
-  }
-
-  /** 施放主公奇兵计略卡（消耗军略值，结合天时协同逆转战局） */
-  function castPlayerStratagem(battle, slotIdx) {
-    if (!battle || battle.status !== 'fighting' || !battle.stratagemState) return false;
-    if (syncPaused(battle)) {
-      if (App.UI) App.UI.showToast('战局已暂停，请先恢复作战', '#fde047');
-      return false;
-    }
-    const stState = battle.stratagemState;
-    const card = stState.cards && stState.cards[slotIdx];
-    if (!card) return false;
-    if ((card.cdLeft || 0) > 0) {
-      if (App.UI) App.UI.showToast(`【${card.name}】冷却中（剩余 ${card.cdLeft.toFixed(1)} 秒）`, '#fbbf24');
-      return false;
-    }
-    const cost = card.cost || 35;
-    if ((stState.energy || 0) < cost) {
-      if (App.UI) App.UI.showToast(`军略不足（需要 ${cost}，当前 ${Math.floor(stState.energy || 0)}）`, '#fbbf24');
-      return false;
-    }
-    stState.energy -= cost;
-    card.cdLeft = card.cd || 15;
-
-    const lv = Math.max(1, card.lv || 1);
-    const hasSynergy = !!(battle.weather && card.synergyWeather && battle.weather.id === card.synergyWeather);
-    const synMult = hasSynergy ? (1 + (card.synergyBonus || 0.25)) : 1.0;
-
-    const pGens = battle.units.filter((u) => u.alive && u.side === 'player' && u.kind === 'general');
-    const commander = pGens.slice().sort((a, b) => (b.atk || 0) - (a.atk || 0))[0]
-      || battle.units.find((u) => u.alive && u.side === 'player' && !u.isProp);
-    const enemies = battle.units.filter((u) => u.alive && u.side === 'enemy' && !u.isMainBase);
-    const allEnemies = battle.units.filter((u) => u.alive && u.side === 'enemy');
-    const viewL = battle.cameraX || 0;
-    const viewW = (App.Platform && App.Platform.LOGICAL_W) || 960;
-    const viewR = viewL + viewW;
-    // 优先锁定玩家当前屏幕视野内正在交锋的敌军前锋，确保特效 100% 在眼前炸裂呈现！
-    const inViewEnemies = enemies.filter((e) => e.x >= viewL - 40 && e.x <= viewR + 40);
-    const focusPool = inViewEnemies.length > 0 ? inViewEnemies : enemies;
-    const focusEnemy = focusPool.slice().sort((a, b) => a.x - b.x)[0] || allEnemies[0];
-    const hitCenterX = focusEnemy ? focusEnemy.x : (viewL + viewW * 0.60);
-    const fxX = Math.max(viewL + 160, Math.min(viewR - 150, hitCenterX));
-    const fxY = focusEnemy ? Math.max(245, Math.min(340, focusEnemy.y)) : 292;
-    const allyUnits = battle.units.filter((u) => u.alive && u.side === 'player' && !u.isProp);
-    const allyCenterX = allyUnits.length > 0
-      ? Math.max(viewL + 150, Math.min(viewR - 180, Math.round(allyUnits.reduce((s, a) => s + a.x, 0) / allyUnits.length)))
-      : (viewL + viewW * 0.36);
-
-    if (App.Audio) App.Audio.playSfx('ultimate');
-    if (App.Platform && App.Platform.vibrateShort) App.Platform.vibrateShort('medium');
-    battle.shakeTimer = Math.max(battle.shakeTimer || 0, 0.36);
-    showBanner(
-      battle,
-      `奇兵计略 · 【${card.name} Lv.${lv}】${hasSynergy ? '（天时契合!）' : ''}`,
-      card.desc,
-      card.color || '#fde047',
-      commander && commander.kind === 'general' ? commander.id : null
-    );
-
-    const cid = card.id;
-    const stratCap = (App.Config.STRATAGEMS && App.Config.STRATAGEMS.stratHeroMaxHpCap) || 0.14;
-    if (cid === 'st_fire') {
-      const pwr = ((card.basePower || 0.88) + (lv - 1) * (card.powerStep || 0.05)) * synMult;
-      battle.enemySpawnFreezeTimer = 1.5;
-      battle.skillEffects.push({
-        stratagemId: 'st_fire',
-        generalId: commander && commander.kind === 'general' ? commander.id : null,
-        casterName: '奇兵计略', skillName: card.name, x: fxX, y: fxY, casterX: allyCenterX, casterY: 292,
-        facing: 1, isFullscreen: true, element: 'fire', showCalligraphy: true, life: 1.85, maxLife: 1.85,
-      });
-      spawnSparks(battle, fxX, fxY - 32, '#f97316', 44);
-      if (commander) {
-        allEnemies.forEach((e) => {
-          if (Math.abs(e.x - hitCenterX) <= 310 || Math.abs(e.x - fxX) <= 310) {
-            dealDamage(battle, commander, e, pwr, { fromSkill: true, isFire: true, maxHpCapPct: stratCap, sparkColor: '#fb923c' });
-            if (e.alive && !e.isProp) {
-              e.burnDps = Math.max(e.burnDps || 0, Math.round(commander.atk * (card.burnDpsPct || 0.12) * synMult));
-              e.burnTimer = Math.max(e.burnTimer || 0, card.burnSec || 3.5);
-            }
-          }
-        });
-      }
-    } else if (cid === 'st_flood') {
-      const pwr = ((card.basePower || 0.82) + (lv - 1) * (card.powerStep || 0.05)) * synMult;
-      battle.skillEffects.push({
-        stratagemId: 'st_flood',
-        generalId: commander && commander.kind === 'general' ? commander.id : null,
-        casterName: '奇兵计略', skillName: card.name, x: fxX, y: 292, casterX: allyCenterX, casterY: 292,
-        facing: 1, isFullscreen: true, element: 'ice', showCalligraphy: true, life: 1.90, maxLife: 1.90,
-      });
-      spawnSparks(battle, fxX, 275, '#38bdf8', 46);
-      allEnemies.forEach((e) => {
-        if (commander) {
-          dealDamage(battle, commander, e, pwr, { fromSkill: true, armorIgnore: 0.10, maxHpCapPct: stratCap, sparkColor: '#38bdf8' });
-        }
-        if (e.alive && !e.isProp && !e.isMainBase) {
-          e.x = clampUnitX(battle, e, e.x + (card.pushDist || 65));
-          e.slowPct = Math.max(e.slowPct || 0, card.slowPct || 0.28);
-          e.slowTimer = Math.max(e.slowTimer || 0, card.slowSec || 3.5);
-          if (hasSynergy && !(e.immuneCtrlTimer > 0)) {
-            e.stunTimer = Math.max(e.stunTimer || 0, 0.8);
-          }
-        }
-      });
-    } else if (cid === 'st_raid') {
-      const cavCard = (TROOP_CARDS || []).find((c) => c.id === 'cavalry') || (TROOP_CARDS && TROOP_CARDS[0]);
-      const rearEnemies = (inViewEnemies.length ? inViewEnemies : enemies).slice().sort((a, b) => b.x - a.x);
-      const dropX = rearEnemies[0]
-        ? Math.min(WORLD_W - 190, Math.max(getPlayerCampFrontX(battle) + 180, rearEnemies[0].x + 32))
-        : Math.min(WORLD_W - 220, viewL + viewW * 0.72);
-      const vfxRaidX = Math.max(viewL + 180, Math.min(viewR - 140, dropX));
-      battle.skillEffects.push({
-        stratagemId: 'st_raid',
-        generalId: commander && commander.kind === 'general' ? commander.id : null,
-        casterName: '奇兵计略', skillName: card.name, x: vfxRaidX, y: 292, casterX: vfxRaidX - 240, casterY: 292,
-        facing: 1, isFullscreen: false, element: 'slash_crimson', showCalligraphy: true, life: 1.75, maxLife: 1.75,
-      });
-      spawnSparks(battle, vfxRaidX, 268, '#fb7185', 38);
-      if (cavCard) {
-        const sMult = ((card.statMult || 1.00) + (lv - 1) * (card.statStep || 0.04)) * synMult;
-        const cnt = card.summonCount || 2;
-        for (let i = 0; i < cnt; i++) {
-          const sy = LANE_MIN_Y + 34 + i * 58;
-          const su = makeSoldier(battle.uidCounter++, 'player', cavCard, dropX - i * 18, sy, App.State.getAverageTeamLv(), { hpMult: sMult, atkMult: sMult, defMult: 1.08 }, battle);
-          su.name = '虎豹奇兵';
-          su.crit = 0.22;
-          su.critDmg = hasSynergy ? 0.30 : 0.16;
-          su.firstStrikeCrit = true;
-          battle.units.push(su);
-          spawnSparks(battle, su.x, su.y - 24, '#fb7185', 18);
-        }
-        addFloatText(battle, vfxRaidX, 232, '⚔虎豹突骑空降奇袭!', '#fb7185', true);
-      }
-    } else if (cid === 'st_empty') {
-      const shPct = ((card.shieldPct || 0.16) + (lv - 1) * (card.shieldStep || 0.012)) * synMult;
-      const dur = card.sec || 4.0;
-      battle.skillEffects.push({
-        stratagemId: 'st_empty',
-        generalId: commander && commander.kind === 'general' ? commander.id : null,
-        casterName: '奇兵计略', skillName: card.name, x: allyCenterX, y: 292, casterX: allyCenterX, casterY: 292,
-        facing: 1, isFullscreen: true, element: 'ice', showCalligraphy: true, life: 1.85, maxLife: 1.85,
-      });
-      spawnSparks(battle, allyCenterX, 268, '#67e8f9', 42);
-      battle.units.forEach((u) => {
-        if (!u.alive) return;
-        if (u.side === 'player') {
-          u.shieldHp = (u.shieldHp || 0) + Math.round(u.maxHp * shPct);
-          u.shieldTimer = Math.max(u.shieldTimer || 0, dur + 4);
-          u.dmgRedBuffPct = Math.max(u.dmgRedBuffPct || 0, card.dmgRedPct || 0.15);
-          u.dmgRedBuffTimer = Math.max(u.dmgRedBuffTimer || 0, dur);
-        } else if (!u.isProp) {
-          u.weakenAtkPct = Math.max(u.weakenAtkPct || 0, card.weakenPct || 0.14);
-          u.weakenTimer = Math.max(u.weakenTimer || 0, dur);
-        }
-      });
-      addFloatText(battle, allyCenterX, 236, '🛡空城金身护阵!', '#67e8f9', true);
-    } else if (cid === 'st_arrows') {
-      const gain = Math.round(((card.woodGain || 50) + (lv - 1) * (card.resStep || 4)) * synMult);
-      battle.wood = Math.min(999, (battle.wood || 0) + gain);
-      battle.food = Math.min(999, (battle.food || 0) + gain);
-      const rg = Math.round((card.rageGain || 12) * (hasSynergy ? 1.15 : 1));
-      battle.skillEffects.push({
-        stratagemId: 'st_arrows',
-        generalId: commander && commander.kind === 'general' ? commander.id : null,
-        casterName: '奇兵计略', skillName: card.name, x: allyCenterX, y: 292, casterX: allyCenterX, casterY: 292,
-        facing: 1, isFullscreen: true, element: 'heal_petal', showCalligraphy: true, life: 1.95, maxLife: 1.95,
-      });
-      spawnSparks(battle, allyCenterX, 260, '#4ade80', 44);
-      battle.units.forEach((u) => {
-        if (u.alive && u.side === 'player' && !u.isProp) {
-          if (u.kind === 'general') u.rage = Math.min(100, (u.rage || 0) + rg);
-          u.spdBuffPct = Math.max(u.spdBuffPct || 0, card.spdPct || 0.16);
-          u.spdBuffTimer = Math.max(u.spdBuffTimer || 0, card.sec || 4.5);
-        }
-      });
-      addFloatText(battle, allyCenterX, 232, `🏹借箭+${gain}木粮 · 怒气+${rg}!`, '#4ade80', true);
-    } else if (cid === 'st_chain') {
-      const pwr = ((card.basePower || 0.68) + (lv - 1) * (card.powerStep || 0.04)) * synMult;
-      const dur = card.sec || 4.5;
-      battle.skillEffects.push({
-        stratagemId: 'st_chain',
-        generalId: commander && commander.kind === 'general' ? commander.id : null,
-        casterName: '奇兵计略', skillName: card.name, x: fxX, y: fxY, casterX: allyCenterX, casterY: fxY,
-        facing: 1, isFullscreen: true, element: 'shadow', showCalligraphy: true, life: 1.80, maxLife: 1.80,
-      });
-      spawnSparks(battle, fxX, fxY - 28, '#c084fc', 40);
-      enemies.forEach((e) => {
-        if (Math.abs(e.x - hitCenterX) <= 310 || Math.abs(e.x - fxX) <= 310) {
-          if (commander) dealDamage(battle, commander, e, pwr, { fromSkill: true, maxHpCapPct: stratCap, sparkColor: '#c084fc' });
-          if (e.alive && !e.isProp) {
-            e.chainLinkTimer = Math.max(e.chainLinkTimer || 0, dur);
-            e.vulnPct = Math.max(e.vulnPct || 0, card.vulnPct || 0.14);
-            e.vulnTimer = Math.max(e.vulnTimer || 0, dur);
-            e.armorBreakPct = Math.max(e.armorBreakPct || 0, card.armorBreakPct || 0.14);
-            e.armorBreakTimer = Math.max(e.armorBreakTimer || 0, dur);
-            e.slowPct = Math.max(e.slowPct || 0, 0.22);
-            e.slowTimer = Math.max(e.slowTimer || 0, dur);
-            addFloatText(battle, e.x, e.y - 68, '⛓铁索破甲!', '#e9d5ff');
-          }
-        }
-      });
-    } else if (cid === 'st_eight') {
-      const healPct = ((card.healPct || 0.12) + (lv - 1) * (card.healStep || 0.01)) * synMult;
-      const petSec = (card.petrifySec || 1.2) * (hasSynergy ? 1.15 : 1);
-      battle.skillEffects.push({
-        stratagemId: 'st_eight',
-        skillRole: 'petrify_cc',
-        generalId: commander && commander.kind === 'general' ? commander.id : null,
-        casterName: '奇兵计略', skillName: card.name, x: fxX, y: 292, casterX: allyCenterX, casterY: 292,
-        facing: 1, isFullscreen: true, element: 'thunder', showCalligraphy: true, life: 1.95, maxLife: 1.95,
-      });
-      spawnSparks(battle, fxX, 265, '#facc15', 45);
-      battle.units.forEach((u) => {
-        if (!u.alive) return;
-        if (u.side === 'player' && !u.isProp) {
-          const h = Math.round(u.maxHp * healPct);
-          u.hp = Math.min(u.maxHp, u.hp + h);
-          if (u.kind === 'general') addFloatText(battle, u.x, u.y - 60, `八门+${h}`, '#4ade80');
-        } else if (u.side === 'enemy' && !u.isProp && !u.isMainBase && !(u.immuneCtrlTimer > 0)) {
-          u.petrifyTimer = Math.max(u.petrifyTimer || 0, petSec);
-          addFloatText(battle, u.x, u.y - 74, '🗿八门石化!', '#fde047');
-        }
-      });
-    } else if (cid === 'st_drum') {
-      const atkPct = ((card.atkBuffPct || 0.15) + (lv - 1) * (card.atkStep || 0.012)) * synMult;
-      const dur = card.sec || 5.0;
-      battle.skillEffects.push({
-        stratagemId: 'st_drum',
-        generalId: commander && commander.kind === 'general' ? commander.id : null,
-        casterName: '奇兵计略', skillName: card.name, x: allyCenterX, y: 292, casterX: allyCenterX, casterY: 292,
-        facing: 1, isFullscreen: true, element: 'fire', showCalligraphy: true, life: 1.85, maxLife: 1.85,
-      });
-      spawnSparks(battle, allyCenterX, 262, '#ef4444', 44);
-      battle.units.forEach((u) => {
-        if (u.alive && u.side === 'player' && !u.isProp) {
-          u.atkBuffPct = Math.max(u.atkBuffPct || 0, atkPct);
-          u.atkBuffTimer = Math.max(u.atkBuffTimer || 0, dur);
-          u.critBuffPct = Math.max(u.critBuffPct || 0, card.critBuffPct || 0.08);
-          u.critBuffTimer = Math.max(u.critBuffTimer || 0, dur);
-          u.lifestealBuffPct = Math.max(u.lifestealBuffPct || 0, card.lifestealPct || 0.06);
-          u.lifestealBuffTimer = Math.max(u.lifestealBuffTimer || 0, dur);
-        }
-      });
-      addFloatText(battle, allyCenterX, 232, '🥁雷鼓狂战开启!', '#ef4444', true);
-    }
-    checkBattleEnd(battle);
     return true;
   }
 
@@ -4602,6 +4485,7 @@
     const fullMult = (partners.length >= (sk.generals || []).length && (sk.fullBonus || 0) > 0) ? (1 + sk.fullBonus) : 1.0;
     const basePwr = (sk.power || 1.30) * fullMult;
     const proxyCaster = Object.assign({}, g1, { atk: avgAtk });
+    const cast = newSkillCast(battle, g1);
     const heroHpCap = (App.Config.BONDS && App.Config.BONDS.comboHeroMaxHpCap) || 0.18;
 
     const viewL = battle.cameraX || 0;
@@ -4734,6 +4618,7 @@
       }
 
       totalDealt += dealDamage(battle, proxyCaster, e, mult, {
+        cast,
         fromSkill: true,
         isFire: !!fx.isFire,
         armorIgnore: fx.armorIgnore || 0,
@@ -4755,15 +4640,15 @@
           e.slowTimer = Math.max(e.slowTimer || 0, 4.5);
         }
         if (fx.burnPct > 0) {
-          e.burnDps = Math.max(e.burnDps || 0, Math.round(avgAtk * fx.burnPct));
+          setDotPower(e, 'burn', Math.round(avgAtk * fx.burnPct), cast);
           e.burnTimer = Math.max(e.burnTimer || 0, 4.5);
         }
         if (fx.bleedPct > 0) {
-          e.bleedDps = Math.max(e.bleedDps || 0, Math.round(avgAtk * fx.bleedPct));
+          setDotPower(e, 'bleed', Math.round(avgAtk * fx.bleedPct), cast);
           e.bleedTimer = Math.max(e.bleedTimer || 0, 4.5);
         }
         if (fx.poisonPct > 0) {
-          e.poisonDps = Math.max(e.poisonDps || 0, Math.round(avgAtk * fx.poisonPct));
+          setDotPower(e, 'poison', Math.round(avgAtk * fx.poisonPct), cast);
           e.poisonTimer = Math.max(e.poisonTimer || 0, 4.5);
           if (fx.healCutPct > 0) e.healCutPct = fx.healCutPct;
         }
@@ -4773,7 +4658,7 @@
     if (fx.hitTowers) {
       battle.towers.forEach((tw) => {
         if (tw.alive && tw.side === 'enemy') {
-          dealDamage(battle, proxyCaster, tw, basePwr * 0.8, { fromSkill: true, sparkColor: sparkCol });
+          dealDamage(battle, proxyCaster, tw, basePwr * 0.8, { fromSkill: true, cast, sparkColor: sparkCol });
         }
       });
     }
@@ -4804,7 +4689,7 @@
         u.shieldTimer = Math.max(u.shieldTimer || 0, 8.0);
       }
       if (fx.teamRage > 0 && u.kind === 'general') {
-        u.rage = Math.min(100, (u.rage || 0) + fx.teamRage);
+        gainRage(u, fx.teamRage, cast);
       }
       if (fx.teamAtkPct > 0) {
         u.atkBuffPct = Math.max(u.atkBuffPct || 0, fx.teamAtkPct);
@@ -4844,6 +4729,8 @@
     WORLD_W,
     TROOP_CARDS,
     createBattle,
+    captureGeneral,
+    resolvePrisoner,
     syncPaused,
     getTroopCommandState,
     getDeployedTroopEntries,
@@ -4856,10 +4743,11 @@
     toggleAutoSkill,
     toggleAutoBeast,
     triggerPlayerBeastSkill,
-    castPlayerStratagem,
     pickBazhenStratagem,
     getBattleStatsReport,
     updateBattle,
+    canCastUltimate,
+    cooldownLeft,
     triggerPlayerGeneralSkill,
     executeGeneralSkillAt,
     castBeastUltimate,

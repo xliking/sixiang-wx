@@ -8,7 +8,7 @@
    */
   const TABS = [
     { id: 'enhance', label: '强化', title: '赤焰淬火 · 精炼兵甲', accent: '#f97316', grad: ['#c2410c', '#7c2d12'] },
-    { id: 'star', label: '升星', title: '紫微引魂 · 七曜铭星', accent: '#c084fc', grad: ['#7e22ce', '#4c1d95'] },
+    { id: 'star', label: '升星', title: '紫微引魂 · 七曜铭星', accent: '#d4a34b', grad: ['#b45309', '#78350f'] },
     { id: 'synth', label: '合成', title: '乾坤熔炉 · 三合升品', accent: '#fbbf24', grad: ['#b45309', '#78350f'] },
     { id: 'advance', label: '进阶', title: '九霄破障 · 神兵晋阶', accent: '#38bdf8', grad: ['#0369a1', '#0c4a6e'] },
     { id: 'reforge', label: '洗炼', title: '翠玉雕纹 · 灵石洗炼', accent: '#34d399', grad: ['#047857', '#064e3b'] },
@@ -37,11 +37,11 @@
   };
   const AFFIX_QUAL = {
     blue: { label: '凡品', color: '#38bdf8', bg: 'rgba(14, 116, 144, 0.28)', border: '#0284c7' },
-    purple: { label: '灵品', color: '#d8b4fe', bg: 'rgba(107, 33, 168, 0.30)', border: '#9333ea' },
+    purple: { label: '灵品', color: '#fde68a', bg: 'rgba(180, 120, 45, 0.28)', border: '#c27820' },
     gold: { label: '仙品', color: '#fde047', bg: 'rgba(180, 83, 9, 0.34)', border: '#f59e0b' },
     red: { label: '绝世', color: '#fca5a5', bg: 'rgba(185, 28, 28, 0.38)', border: '#ef4444' },
   };
-  const QUAL_COLOR = { blue: '#38bdf8', purple: '#c084fc', gold: '#facc15' };
+  const QUAL_COLOR = { blue: '#38bdf8', purple: '#d4a34b', gold: '#facc15' };
 
   const COLS = 5;
   const ROWS = 3;
@@ -502,7 +502,7 @@
       ctx.font = '10px "PingFang SC", sans-serif';
       ctx.fillText(sCfg.bonuses.map((b) => b.desc).join(' · '), rx + 26, ry + 245, rw - 52);
     } else {
-      ctx.fillStyle = '#f5d0fe';
+      ctx.fillStyle = '#fde68a';
       ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
       ctx.fillText('★ 散件传世名器 · 无需凑套直接生效高额白值', rx + 26, ry + 226, rw - 52);
       ctx.fillStyle = '#e7d5b8';
@@ -551,9 +551,9 @@
   // ================================================================ 2. 升星专页：紫微七曜观星台
 
   function renderStarPage(ctx, st, time) {
-    const sel = renderEquipListPane(ctx, st, '#c084fc');
+    const sel = renderEquipListPane(ctx, st, '#d4a34b');
     const rx = RIGHT_X, ry = PANE_Y, rw = RIGHT_W, rh = PANE_H;
-    drawStageBox(ctx, rx, ry, rw, rh, '#1e1136', '#0e071c', '#9333ea');
+    drawStageBox(ctx, rx, ry, rw, rh, '#24140a', '#140b06', '#c27820');
     if (!sel) return renderEmptyRight(ctx, rx, ry, rw, rh);
 
     const C = App.Config, F = C.FORGE;
@@ -565,10 +565,10 @@
 
     ctx.save();
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#f3e8ff';
+    ctx.fillStyle = '#fef3c7';
     ctx.font = 'bold 15px "PingFang SC", serif';
     ctx.fillText(`${tpl.name} · 星魂第 ${star} 重`, rx + 16, ry + 30, rw - 32);
-    ctx.fillStyle = '#d8b4fe';
+    ctx.fillStyle = '#fde68a';
     ctx.font = '10.5px "PingFang SC", sans-serif';
     ctx.fillText(`每点亮 1 星基础攻防血 +${starMult}%（当前累计 +${star * starMult}%）`, rx + 16, ry + 49, rw - 32);
     ctx.restore();
@@ -600,7 +600,7 @@
     }
     ctx.restore();
 
-    App.Sprites.drawEquipIcon(ctx, sel.tplId, cx - 23, cy - 23, 46, { radius: 8, border: '#e9d5ff', lineWidth: 2 });
+    App.Sprites.drawEquipIcon(ctx, sel.tplId, cx - 23, cy - 23, 46, { radius: 8, border: '#fde68a', lineWidth: 2 });
 
     pts.forEach((p, idx) => {
       const lit = idx < star;
@@ -608,17 +608,17 @@
       ctx.save();
       ctx.beginPath();
       ctx.arc(p.x, p.y, lit ? 10 : 8.5, 0, Math.PI * 2);
-      ctx.fillStyle = lit ? '#7e22ce' : (isNext ? '#3b0764' : '#1e1b2e');
+      ctx.fillStyle = lit ? '#b45309' : (isNext ? '#451a03' : '#1e1b2e');
       ctx.fill();
-      ctx.strokeStyle = lit ? '#fde047' : (isNext ? '#c084fc' : '#6b7280');
+      ctx.strokeStyle = lit ? '#fde047' : (isNext ? '#d4a34b' : '#6b7280');
       ctx.lineWidth = lit ? 1.8 : 1.2;
       ctx.stroke();
-      drawTabGlyph(ctx, 'star', p.x, p.y, lit ? '#fde047' : (isNext ? '#e9d5ff' : '#6b7280'));
+      drawTabGlyph(ctx, 'star', p.x, p.y, lit ? '#fde047' : (isNext ? '#fde68a' : '#6b7280'));
       ctx.restore();
     });
 
     const sx = rx + 166, sy = ry + 68, sw = rw - 182;
-    App.UI.drawPanel(ctx, sx, sy, sw, 172, { r: 9, bg: 'rgba(14, 7, 28, 0.72)', border: '#7e22ce', lineWidth: 1.3 });
+    App.UI.drawPanel(ctx, sx, sy, sw, 172, { r: 9, bg: 'rgba(24, 12, 6, 0.75)', border: '#b45309', lineWidth: 1.3 });
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fde047';
@@ -637,7 +637,7 @@
       App.UI.roundRect(ctx, sx + 8, ryRow - 11, sw - 16, 23, 5);
       ctx.fill();
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#e9d5ff';
+      ctx.fillStyle = '#fde68a';
       ctx.font = '11px "PingFang SC", sans-serif';
       ctx.fillText(lbl, sx + 15, ryRow + 4);
       ctx.textAlign = 'right';
@@ -651,7 +651,7 @@
     const needGold = (F.starGoldBase || 600) * (star + 1);
     const rawSoul = (F.starSoulBase || 40) * (star + 1);
     const needSoul = silkCount > 0 ? Math.max(0, rawSoul - (F.starSilkSaveSoul || 15)) : rawSoul;
-    App.UI.drawPanel(ctx, rx + 16, ry + 260, rw - 32, 34, { r: 7, bg: 'rgba(12, 6, 24, 0.72)', border: '#6b21a8', lineWidth: 1 });
+    App.UI.drawPanel(ctx, rx + 16, ry + 260, rw - 32, 34, { r: 7, bg: 'rgba(24, 12, 6, 0.75)', border: '#92400e', lineWidth: 1 });
     ctx.save();
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
@@ -659,13 +659,13 @@
     ctx.fillStyle = st.gold >= needGold ? '#fde68a' : '#fca5a5';
     ctx.fillText(`铜钱：${isMax ? '-' : needGold} (存${st.gold})`, rx + 24, ry + 277, 150);
     ctx.textAlign = 'right';
-    ctx.fillStyle = st.soul >= needSoul ? '#e9d5ff' : '#fca5a5';
+    ctx.fillStyle = st.soul >= needSoul ? '#fde68a' : '#fca5a5';
     ctx.fillText(`将魂：${isMax ? '-' : needSoul}${!isMax && silkCount > 0 ? '(锦抵)' : ''} (存${st.soul})`, rx + rw - 24, ry + 277, 162);
     ctx.restore();
 
     App.UI.drawButton(ctx, rx + 16, ry + 312, rw - 32, 50, isMax ? '★ 星魂已升至满星 ★' : `✦ 引魂冲星 · 突破 ${star + 1}★`, {
       r: 9,
-      grad: ['#7e22ce', '#4c1d95'],
+      grad: ['#b45309', '#78350f'],
       border: '#fef08a',
       fontSize: 14,
       subText: isMax ? undefined : `耗 ${needGold}铜钱 + ${needSoul}将魂${silkCount > 0 ? ' + 1锦缎' : ''}`,
@@ -726,7 +726,7 @@
       r: 12, grad: ['#0369a1', '#0c4a6e'], border: '#7dd3fc', fontSize: 11,
     }, () => autoFillSynth('blue', st));
     App.UI.drawButton(ctx, px + 187, py + 9, 166, 24, '一键放入3件紫装', {
-      r: 12, grad: ['#7e22ce', '#4c1d95'], border: '#d8b4fe', fontSize: 11,
+      r: 12, grad: ['#b45309', '#78350f'], border: '#fde68a', fontSize: 11,
     }, () => autoFillSynth('purple', st));
     App.UI.drawButton(ctx, px + 362, py + 9, 166, 24, '清空炉槽', {
       r: 12, grad: ['#44403c', '#292524'], border: '#a8a29e', fontSize: 11, disabled: !synthUids.length,
@@ -808,7 +808,7 @@
       });
     });
     App.UI.drawButton(ctx, rx + rw - 176, ry + 11, 162, 24, `批量合金 (${Math.floor(idlePurpleCnt / 3)}组)`, {
-      r: 12, grad: ['#7e22ce', '#4c1d95'], border: '#e9d5ff', fontSize: 10.5,
+      r: 12, grad: ['#b45309', '#78350f'], border: '#fde68a', fontSize: 10.5,
       disabled: idlePurpleCnt < 3 || App.State.isBusy(),
     }, () => {
       App.State.batchSynthesizeEquip('purple').then((res) => {
@@ -958,8 +958,8 @@
 
     App.UI.drawButton(ctx, rx + 28 + btnW * 2, btnY, btnW, btnH, '锦缎裁甲', {
       r: 9,
-      grad: ['#7e22ce', '#4c1d95'],
-      border: '#e9d5ff',
+      grad: ['#b45309', '#78350f'],
+      border: '#fde68a',
       fontSize: 11.5,
       subText: `${needSilk}锦+${silkGold}钱(${silkCount})`,
       disabled: App.State.isBusy(),
@@ -1325,7 +1325,7 @@
       } else if (canAffordUnlock) {
         badgeBg = 'rgba(180, 83, 9, 0.62)'; badgeCol = '#fef08a'; badgeTxt = '✦ 可炼化';
       } else if (matProg.allEnough) {
-        badgeBg = 'rgba(88, 28, 135, 0.45)'; badgeCol = '#e9d5ff'; badgeTxt = '四材已齐';
+        badgeBg = 'rgba(154, 52, 18, 0.45)'; badgeCol = '#fde68a'; badgeTxt = '四材已齐';
       }
       ctx.fillStyle = badgeBg;
       App.UI.roundRect(ctx, cx + 8, cy + 78, cw - 16, 14, 4);
@@ -1569,8 +1569,8 @@
 
         App.UI.drawButton(ctx, rx + 22 + w1, btnY, w2, 52, isMax ? '圆满' : '奇珍+1', {
           r: 9,
-          grad: ['#7e22ce', '#4c1d95'],
-          border: '#e9d5ff',
+          grad: ['#b45309', '#78350f'],
+          border: '#fde68a',
           fontSize: 11.5,
           subText: isMax ? undefined : `存${tribCount}件`,
           disabled: isMax || App.State.isBusy(),
@@ -1615,7 +1615,7 @@
     const st = App.State.get();
 
     ctx.fillStyle = '#1b0e07';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
     drawStageBox(ctx, 14, 58, W - 28, 474, '#3a1d0e', '#241108', '#d97706');

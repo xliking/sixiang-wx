@@ -135,7 +135,7 @@
     const myNick = App.State.getProfile().nickname || '';
 
     ctx.fillStyle = '#d9c08c';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
     App.UI.drawPanel(ctx, 26, 58, W - 52, 474, { r: 14, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
@@ -261,7 +261,7 @@
       App.UI.drawPanel(ctx, x, y, 438, 80, {
         r: 9,
         bg: isIdle ? '#fff8e6' : '#efe3c8',
-        border: l.ascend === 'xian' ? '#0891b2' : (l.ascend === 'mo' ? '#a21caf' : '#a16207'),
+        border: l.ascend === 'xian' ? '#0891b2' : (l.ascend === 'mo' ? '#b91c1c' : '#a16207'),
         lineWidth: l.ascend ? 1.8 : 1.2,
       });
 
@@ -563,7 +563,7 @@
     App.UI.addHit(0, 0, W, H, () => {});
     ctx.save();
     ctx.fillStyle = 'rgba(10, 5, 2, 0.72)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     ctx.restore();
 
     const mw = 480, mh = 310;
@@ -647,7 +647,7 @@
     App.UI.addHit(0, 0, W, H, () => {});
     ctx.save();
     ctx.fillStyle = 'rgba(10, 5, 2, 0.72)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     ctx.restore();
 
     const mw = 480, mh = 304;

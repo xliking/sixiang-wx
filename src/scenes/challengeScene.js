@@ -47,15 +47,25 @@
   const TIER_NAMES = ['初阶', '灵阶', '玄阶', '地阶', '天阶'];
   let subTab = 'normal'; // normal | ascend | beastAscend
   let chaosPick = false;
-  let chaosPage = 0;
-  let mainPage = 0;
+  let chaosScrollY = 0;
+  let maxChaosScrollY = 0;
+  let mainScrollY = 0;
+  let maxMainScrollY = 0;
 
   function enter(params) {
     chaosPick = false;
-    chaosPage = 0;
-    mainPage = 0;
+    chaosScrollY = 0;
+    mainScrollY = 0;
     if (params && params.tab) {
       subTab = params.tab === 'beastAscend' ? 'beastAscend' : (params.tab === 'ascend' ? 'ascend' : 'normal');
+    }
+  }
+
+  function onDrag(dx, dy) {
+    if (chaosPick) {
+      if (maxChaosScrollY > 0) chaosScrollY = Math.max(0, Math.min(maxChaosScrollY, chaosScrollY - dy));
+    } else if (subTab === 'normal') {
+      if (maxMainScrollY > 0) mainScrollY = Math.max(0, Math.min(maxMainScrollY, mainScrollY - dy));
     }
   }
 
@@ -98,105 +108,137 @@
 
   function render(ctx) {
     const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : { panelLeft: 14, panelRight: W - 14, panelW: W - 28, centerX: W / 2 };
+    const PX = safe.panelLeft, PR = safe.panelRight, PW = safe.panelW;
     const st = App.State.get(), C = App.Config;
     const myPower = App.State.getTeamPower();
 
     ctx.fillStyle = '#c8ad78';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
-    // 满高秘境大画框（y=58..532，彻底消除底部留白与冗余战力展示）
-    App.UI.drawPanel(ctx, 26, 58, W - 52, 474, { r: 14, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
-    App.UI.drawPanel(ctx, 36, 66, W - 72, 42, { r: 10, bg: '#451a03', border: '#d4a34b', lineWidth: 1.8 });
-
-    const headerIcon = App.Assets.get(chaosPick ? 'icon_chaos_altar' : 'icon_challenge');
-    if (headerIcon) {
-      ctx.drawImage(headerIcon, 44, 70, 34, 34);
-    }
-
+    // 左侧竖排筛选栏（奇战秘境 / 神魔渡劫 / 神兽神魔）
+    const sideX = PX, sideW = 138, panelY = 58, panelH = 474;
+    App.UI.drawPanel(ctx, sideX, panelY, sideW, panelH, { r: 12, bg: '#3b1c0c', border: '#b4823c', lineWidth: 1.8 });
     ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 16px "PingFang SC", serif';
-    ctx.fillText(chaosPick ? '混沌四象坛 · 八荒凶兽' : '九州征战秘境', 86, 87);
+    ctx.font = 'bold 13.5px "PingFang SC", serif';
+    ctx.fillText(chaosPick ? '混沌四象坛' : '九州征战秘境', sideX + sideW / 2, panelY + 26);
     ctx.restore();
 
-    if (!chaosPick) {
-      App.UI.drawButton(ctx, 206, 72, 96, 30, '奇战秘境', {
-        r: 7,
-        grad: subTab === 'normal' ? ['#d97706', '#92400e'] : ['#5c2c16', '#3b1d0e'],
-        border: subTab === 'normal' ? '#fef08a' : '#a16207',
+    const chTabs = [
+      { id: 'normal', label: '奇战秘境', grad: ['#d97706', '#92400e'], border: '#fef08a' },
+      { id: 'ascend', label: '✦ 神魔渡劫', grad: ['#0f766e', '#115e59'], border: '#67e8f9' },
+      { id: 'beastAscend', label: '✦ 神兽神魔', grad: ['#0369a1', '#0c4a6e'], border: '#f472b6' },
+    ];
+    chTabs.forEach((tb, idx) => {
+      const act = !chaosPick && subTab === tb.id;
+      const by = panelY + 46 + idx * 48;
+      App.UI.drawButton(ctx, sideX + 8, by, sideW - 16, 40, tb.label, {
+        r: 8,
+        grad: act ? tb.grad : ['#291308', '#1f0e06'],
+        border: act ? tb.border : 'rgba(212, 163, 75, 0.35)',
+        color: act ? '#fffbeb' : '#e7d5b8',
         fontSize: 12,
-      }, () => { subTab = 'normal'; });
-      App.UI.drawButton(ctx, 310, 72, 120, 30, '✦ 神魔渡劫', {
-        r: 7,
-        grad: subTab === 'ascend' ? ['#7e22ce', '#0f4c5c'] : ['#5c2c16', '#3b1d0e'],
-        border: subTab === 'ascend' ? '#67e8f9' : '#a16207',
-        fontSize: 12,
-      }, () => { subTab = 'ascend'; });
-      App.UI.drawButton(ctx, 438, 72, 128, 30, '✦ 神兽神魔', {
-        r: 7,
-        grad: subTab === 'beastAscend' ? ['#0284c7', '#86198f'] : ['#5c2c16', '#3b1d0e'],
-        border: subTab === 'beastAscend' ? '#f472b6' : '#a16207',
-        fontSize: 12,
-      }, () => { subTab = 'beastAscend'; });
-    } else {
-      App.UI.drawButton(ctx, W - 168, 72, 84, 30, '◀ 返回秘境', {
-        r: 7, bg: '#5c2c16', border: '#fde047', fontSize: 11,
+      }, () => {
+        chaosPick = false;
+        subTab = tb.id;
+        mainScrollY = 0;
+      });
+      if (act) {
+        ctx.save();
+        ctx.fillStyle = '#fef08a';
+        App.UI.roundRect(ctx, sideX + 11, by + 10, 3.5, 20, 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    });
+
+    if (chaosPick) {
+      App.UI.drawButton(ctx, sideX + 8, panelY + panelH - 48, sideW - 16, 38, '◀ 返回秘境', {
+        r: 8, bg: '#5c2c16', border: '#fde047', fontSize: 11.5,
       }, () => { chaosPick = false; });
     }
 
-    App.UI.drawCloseButton(ctx, W - 74, 71, 32, () => App.Main.goScene('map'));
+    // 右侧主展示区（铺满至 PR）
+    const mainX = sideX + sideW + 8;
+    const mainW = PR - mainX;
+    App.UI.drawPanel(ctx, mainX, panelY, mainW, panelH, { r: 12, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
 
     const counts = (st.challengeCounts && st.challengeCounts.date === todayKey()) ? st.challengeCounts : {};
 
-    // 子界面：混沌四象坛八荒凶兽选择（左右两侧翻页）
+    // 子界面：混沌四象坛八荒凶兽选择（右侧上下滚动，无分页）
     if (chaosPick) {
       const cfg = C.CHALLENGES.chaos, ids = Object.keys(cfg.bosses || {});
-      const totalChaosPages = Math.max(1, Math.ceil(ids.length / 4));
-      chaosPage = Math.max(0, Math.min(chaosPage, totalChaosPages - 1));
+      const clipX = mainX + 10, clipY = panelY + 10, clipW = mainW - 24, clipH = panelH - 20;
+      const gapX = 10, gapY = 10;
+      const cols = Math.max(3, Math.floor((clipW + gapX) / (210 + gapX)));
+      const w = Math.floor((clipW - gapX * (cols - 1)) / cols);
+      const h = 396;
+      const totalRows = Math.ceil(ids.length / cols);
+      maxChaosScrollY = Math.max(0, totalRows * h + Math.max(0, totalRows - 1) * gapY - clipH);
+      chaosScrollY = Math.max(0, Math.min(maxChaosScrollY, chaosScrollY));
 
-      ids.slice(chaosPage * 4, chaosPage * 4 + 4).forEach((id, i) => {
-        const b = cfg.bosses[id], w = 212, h = 404, x = 38 + i * 224, y = 116;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(clipX - 2, clipY, clipW + 4, clipH);
+      ctx.clip();
+      ids.forEach((id, i) => {
+        const b = cfg.bosses[id];
+        const col = i % cols, row = Math.floor(i / cols);
+        const x = clipX + col * (w + gapX), y = clipY + row * (h + gapY) - chaosScrollY;
+        if (y + h < clipY || y > clipY + clipH) return;
         const counter = C.BEASTS[b.counter] || {}, on = st.activeBeastId === b.counter;
 
         App.UI.drawPanel(ctx, x, y, w, h, { r: 12, bg: '#2c1609', border: on ? '#4ade80' : '#d4a34b', lineWidth: 2 });
-        App.Portraits.drawBeastPortrait(ctx, b.sprite || id, x + (w - 128) / 2, y + 18, 128, { radius: 12, border: '#fbbf24', lineWidth: 2.2 });
+        App.Portraits.drawBeastPortrait(ctx, b.sprite || id, x + (w - 124) / 2, y + 18, 124, { radius: 12, border: '#fbbf24', lineWidth: 2.2 });
 
         ctx.save();
         ctx.textAlign = 'center';
         ctx.fillStyle = '#fef08a';
-        ctx.font = 'bold 18px "PingFang SC", serif';
-        ctx.fillText('太古凶兽 · ' + b.name, x + w / 2, y + 174);
+        ctx.font = 'bold 17px "PingFang SC", serif';
+        ctx.fillText('太古凶兽 · ' + b.name, x + w / 2, y + 170, w - 16);
 
         ctx.fillStyle = 'rgba(15, 7, 3, 0.72)';
-        App.UI.roundRect(ctx, x + 12, y + 190, w - 24, 54, 8);
+        App.UI.roundRect(ctx, x + 12, y + 186, w - 24, 54, 8);
         ctx.fill();
         ctx.fillStyle = on ? '#86efac' : '#fca5a5';
         ctx.font = 'bold 12px "PingFang SC", sans-serif';
-        ctx.fillText(`破盾圣兽：${counter.name || b.counter}`, x + w / 2, y + 212);
+        ctx.fillText(`破盾圣兽：${counter.name || b.counter}`, x + w / 2, y + 208, w - 28);
         ctx.font = '11px "PingFang SC", sans-serif';
-        ctx.fillText(on ? '✦ 已随军上阵 · 破除护盾' : '⚠ 未上阵 · 凶兽护盾减伤九成', x + w / 2, y + 233);
+        ctx.fillText(on ? '✦ 已随军上阵 · 破除护盾' : '⚠ 未上阵 · 凶兽护盾减伤九成', x + w / 2, y + 229, w - 28);
 
         ctx.fillStyle = '#fed7aa';
         ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
-        ctx.fillText(`必掉【${(C.EQUIP_SETS[b.setId] || {}).name || '神兽圣装'}】`, x + w / 2, y + 276);
+        ctx.fillText(`必掉【${(C.EQUIP_SETS[b.setId] || {}).name || '神兽圣装'}】`, x + w / 2, y + 272, w - 20);
         ctx.restore();
 
-        App.UI.drawButton(ctx, x + 18, y + h - 66, w - 36, 48, '讨伐太古凶兽', {
+        const btnY = y + h - 64;
+        const inView = btnY + 48 > clipY && btnY < clipY + clipH;
+        App.UI.drawButton(ctx, x + 16, btnY, w - 32, 48, '讨伐太古凶兽', {
           r: 10, grad: ['#dc2626', '#991b1b'], border: '#fef08a', fontSize: 13.5,
           subText: `耗 ${App.State.getStaminaCost(cfg.staminaCost)} 粮草`,
-        }, () => start('chaos', cfg, id));
+          disabled: !inView,
+        }, inView ? () => start('chaos', cfg, id) : null);
       });
+      ctx.restore();
 
-      App.UI.drawSidePageButtons(ctx, chaosPage, totalChaosPages, (p) => { chaosPage = p; }, {
-        cy: 318, grad: ['#78350f', '#3b1806'], border: '#f59e0b',
-      });
+      if (maxChaosScrollY > 0) {
+        const sbX = mainX + mainW - 9;
+        const thumbH = Math.max(34, Math.round((clipH / (clipH + maxChaosScrollY)) * clipH));
+        const thumbY = clipY + Math.round((chaosScrollY / maxChaosScrollY) * (clipH - thumbH));
+        ctx.save();
+        App.UI.roundRect(ctx, sbX, clipY, 5, clipH, 2.5);
+        ctx.fillStyle = 'rgba(124, 74, 33, 0.25)'; ctx.fill();
+        App.UI.roundRect(ctx, sbX, thumbY, 5, thumbH, 2.5);
+        ctx.fillStyle = 'rgba(180, 83, 9, 0.8)'; ctx.fill();
+        ctx.restore();
+      }
       return;
     }
 
-    // 子界面：名将神魔渡劫 & 神兽神魔渡劫双副本（满高铺展至 y=520）
+    // 子界面：名将神魔渡劫 & 神兽神魔渡劫双副本（自适应平分右侧宽）
     if (subTab === 'ascend' || subTab === 'beastAscend') {
       const isBeastTab = subTab === 'beastAscend';
       const ac = C.ASCENSION || {};
@@ -205,11 +247,13 @@
       const moPill = isBeastTab ? (ac.beastMoPillItem || 'beast_mo_pill') : (ac.moPillItem || 'ascend_mo_pill');
       const moSub = isBeastTab ? (ac.beastMoSubItem || 'beast_mo_crystal') : (ac.moSubItem || 'ascend_mo_crystal');
       const pairModes = isBeastTab ? ['beast_xian', 'beast_mo'] : ['xian', 'mo'];
+      const pairGap = 12;
+      const pairW = Math.floor((mainW - 24 - pairGap) / 2);
 
       pairModes.forEach((mode, idx) => {
         const isXian = mode === 'xian' || mode === 'beast_xian';
         const cfg = Object.assign({}, DEFAULT_ASCEND_CHALLENGES[mode], (C.CHALLENGES && C.CHALLENGES[mode]) || {});
-        const w = 436, h = 404, x = 38 + idx * 448, y = 116;
+        const w = pairW, h = panelH - 24, x = mainX + 12 + idx * (pairW + pairGap), y = panelY + 12;
         const lordLocked = (st.lordLevel || 1) < (cfg.unlockLordLv || 20);
         const minBeastLv = cfg.minBeastLv || (isBeastTab ? 120 : 0);
         const minBeastStar = cfg.minBeastStar || (isBeastTab ? 10 : 0);
@@ -345,7 +389,7 @@
 
         App.UI.drawButton(ctx, x + 16, y + h - 68, 262, 50, mainBtnLabel, {
           r: 10,
-          grad: locked ? ['#475569', '#334155'] : (isXian ? ['#0284c7', '#0f4c5c'] : ['#be185d', '#581c87']),
+          grad: locked ? ['#475569', '#334155'] : (isXian ? ['#0284c7', '#0f4c5c'] : ['#be185d', '#7c2d12']),
           border: locked ? '#94a3b8' : '#fef08a',
           fontSize: 13.5,
           subText: mainBtnSub,
@@ -372,17 +416,27 @@
       return;
     }
 
-    // 主界面：6 大秘境（2行×3列饱满大卡铺满 y=116..520，超过6个用左右侧翻页）
+    // 主界面：所有秘境大卡（右侧 3 列均分宽屏 + 上下丝滑滚动，彻底取消分页！）
     const modes = Object.keys(C.CHALLENGES).filter((m) => m !== 'xian' && m !== 'mo' && m !== 'beast_xian' && m !== 'beast_mo').sort((a, b) => (C.CHALLENGES[a].order || 0) - (C.CHALLENGES[b].order || 0));
-    const pageSize = 6;
-    const totalPages = Math.max(1, Math.ceil(modes.length / pageSize));
-    mainPage = Math.max(0, Math.min(mainPage, totalPages - 1));
+    const clipX = mainX + 10, clipY = panelY + 10, clipW = mainW - 24, clipH = panelH - 20;
+    const gapX = 10, gapY = 12;
+    const cols = 3;
+    const cw = Math.floor((clipW - gapX * (cols - 1)) / cols);
+    const ch = 216;
+    const totalRows = Math.ceil(modes.length / cols);
+    maxMainScrollY = Math.max(0, totalRows * ch + Math.max(0, totalRows - 1) * gapY + 4 - clipH);
+    mainScrollY = Math.max(0, Math.min(maxMainScrollY, mainScrollY));
 
-    const cw = 288, ch = 196, gapX = 10, gapY = 12;
-    modes.slice(mainPage * pageSize, mainPage * pageSize + pageSize).forEach((mode, i) => {
-      const col = i % 3, row = Math.floor(i / 3);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(clipX - 2, clipY, clipW + 4, clipH);
+    ctx.clip();
+
+    modes.forEach((mode, i) => {
+      const col = i % cols, row = Math.floor(i / cols);
       const cfg = C.CHALLENGES[mode];
-      const x = 38 + col * (cw + gapX), y = 116 + row * (ch + gapY);
+      const x = clipX + col * (cw + gapX), y = clipY + row * (ch + gapY) - mainScrollY;
+      if (y + ch < clipY || y > clipY + clipH) return;
       const locked = (st.lordLevel || 1) < (cfg.unlockLordLv || 1);
       const left = Math.max(0, (cfg.dailyLimit || 2) - (counts[mode] || 0));
       const rt = calcRealmTier(cfg, st.lordLevel || 1);
@@ -391,8 +445,8 @@
       const canBeat = myPower >= recPower;
       const [title, sub] = String(cfg.name || mode).split(' · ');
 
-      App.UI.drawPanel(ctx, x, y, cw, ch, { r: 12, bg: mode === 'bazhen' ? '#241038' : '#32190b', border: mode === 'bazhen' ? '#c084fc' : '#c28538', lineWidth: 1.8 });
-      App.UI.drawPanel(ctx, x + 3, y + 3, cw - 6, ch - 6, { r: 9, bg: mode === 'bazhen' ? '#190a29' : '#261207', border: 'rgba(254, 240, 138, 0.20)', lineWidth: 1 });
+      App.UI.drawPanel(ctx, x, y, cw, ch, { r: 12, bg: mode === 'bazhen' ? '#2b180c' : '#32190b', border: mode === 'bazhen' ? '#d4a34b' : '#c28538', lineWidth: 1.8 });
+      App.UI.drawPanel(ctx, x + 3, y + 3, cw - 6, ch - 6, { r: 9, bg: mode === 'bazhen' ? '#1f1108' : '#261207', border: 'rgba(254, 240, 138, 0.20)', lineWidth: 1 });
 
       // 左侧手绘秘境景窗 (112 × 174)
       const art = App.Assets.get(cfg.imgKey || ART_KEY[mode] || 'dungeon_tomb');
@@ -415,11 +469,11 @@
 
       ctx.save();
       App.UI.roundRect(ctx, ix, iy, iw, ih, 8);
-      ctx.strokeStyle = mode === 'bazhen' ? '#c084fc' : '#d97706';
+      ctx.strokeStyle = mode === 'bazhen' ? '#d4a34b' : '#d97706';
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      ctx.fillStyle = mode === 'bazhen' ? 'rgba(88, 28, 135, 0.92)' : 'rgba(120, 53, 15, 0.92)';
+      ctx.fillStyle = mode === 'bazhen' ? 'rgba(120, 53, 15, 0.92)' : 'rgba(120, 53, 15, 0.92)';
       App.UI.roundRect(ctx, ix + 4, iy + 4, iw - 8, 20, 5);
       ctx.fill();
       ctx.textAlign = 'center';
@@ -461,27 +515,39 @@
       const btnText = locked
         ? `主公 Lv.${cfg.unlockLordLv} 解锁`
         : (isBz ? (bzActive ? `继续破阵(第${st.bazhenRun.currentFloor || 0}重) ▶` : '进入八阵图 2.0 秘境 ▶') : (left > 0 ? `击鼓出征 · ${App.State.getStaminaCost(cfg.staminaCost)}粮` : '今日已战毕'));
-      App.UI.drawButton(ctx, rx, y + ch - 50, rw, 38, btnText, {
+      const btnY = y + ch - 50;
+      const btnInView = btnY + 38 > clipY && btnY < clipY + clipH;
+      App.UI.drawButton(ctx, rx, btnY, rw, 38, btnText, {
         r: 9,
-        grad: mode === 'chaos' ? ['#9a3412', '#581c87'] : (isBz ? ['#7e22ce', '#3b0764'] : (mode === 'treasury' ? ['#ca8a04', '#854d0e'] : ['#d97706', '#92400e'])),
+        grad: mode === 'chaos' ? ['#9a3412', '#5c1d0c'] : (isBz ? ['#9a3412', '#5c1d0c'] : (mode === 'treasury' ? ['#ca8a04', '#854d0e'] : ['#d97706', '#92400e'])),
         border: '#fef08a',
         fontSize: 12,
-        disabled: locked || (!isBz && left <= 0),
-      }, () => {
+        disabled: locked || (!isBz && left <= 0) || !btnInView,
+      }, btnInView ? () => {
         if (isBz) return App.Main.goScene('bazhen');
         if (mode !== 'chaos') return start(mode, cfg);
         if (fourSymbols.some((b) => !st.ownedBeasts[b])) {
           return App.UI.showToast('需先收服全部四象圣兽（青龙·朱雀·玄武·白虎），方可开启混沌四象坛！', '#fca5a5');
         }
         chaosPick = true;
-      });
+        chaosScrollY = 0;
+      } : null);
     });
+    ctx.restore();
 
-    App.UI.drawSidePageButtons(ctx, mainPage, totalPages, (p) => { mainPage = p; }, {
-      cy: 318, grad: ['#78350f', '#3b1806'], border: '#f59e0b',
-    });
+    if (maxMainScrollY > 0) {
+      const sbX = mainX + mainW - 9;
+      const thumbH = Math.max(34, Math.round((clipH / (clipH + maxMainScrollY)) * clipH));
+      const thumbY = clipY + Math.round((mainScrollY / maxMainScrollY) * (clipH - thumbH));
+      ctx.save();
+      App.UI.roundRect(ctx, sbX, clipY, 5, clipH, 2.5);
+      ctx.fillStyle = 'rgba(124, 74, 33, 0.22)'; ctx.fill();
+      App.UI.roundRect(ctx, sbX, thumbY, 5, thumbH, 2.5);
+      ctx.fillStyle = 'rgba(180, 83, 9, 0.8)'; ctx.fill();
+      ctx.restore();
+    }
   }
 
   App.Scenes = App.Scenes || {};
-  App.Scenes.challenge = { enter, render };
+  App.Scenes.challenge = { enter, render, onDrag };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

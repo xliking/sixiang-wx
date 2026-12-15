@@ -406,21 +406,38 @@
       }, () => App.Compliance.openDoc('privacy'));
     }
 
+    if (!App.Platform.isWechat && !isInBattle && App.API && App.API.logoutAccount) {
+      App.UI.drawButton(ctx, pCardX, bodyY + 308, pCardW, 36, '退出登录', {
+        r: 8, grad: ['#991b1b', '#6b1414'], border: '#fca5a5', fontSize: 12.5,
+      }, () => {
+        if (typeof confirm !== 'function' || confirm('确定要退出当前账号吗？')) {
+          App.API.logoutAccount();
+          if (typeof location !== 'undefined' && location.reload) location.reload();
+        }
+      });
+    }
+
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#92400e';
     ctx.font = '10.5px "PingFang SC", sans-serif';
-    ctx.fillText(`群英志 · 已攻克 ${st.maxClearedOrder || 0} 座城池`, c3X + colW / 2, bodyY + colH - 13);
+    const genCnt = Object.keys(st.ownedGenerals || {}).length;
+    const bstCnt = Object.keys(st.ownedBeasts || {}).length;
+    const rankStr = (st.arenaRank || 9999) >= 9999 ? '未入榜' : `第${st.arenaRank}名`;
+    ctx.fillText(
+      `战力 ${App.State.getTeamPower()} · ${genCnt}将 ${bstCnt}兽 · 演武${rankStr} · 破${st.maxClearedOrder || 0}城`,
+      c3X + colW / 2, bodyY + colH - 13, colW - 20
+    );
     ctx.restore();
   }
 
   function render(ctx) {
     const W = App.Platform.LOGICAL_W;
-    const H = App.Platform.LOGICAL_H;
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : { panelLeft: 14, panelW: W - 28 };
     ctx.fillStyle = '#c8ad78';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
-    drawSettingsContent(ctx, 16, 58, W - 32, 474, false, () => App.Main.goScene('map'));
+    drawSettingsContent(ctx, safe.panelLeft, 58, safe.panelW, 474, false, () => App.Main.goScene('map'));
   }
 
   function drawBattleModal(ctx) {
@@ -430,7 +447,7 @@
     App.UI.addHit(0, 0, W, H, () => {});
     ctx.save();
     ctx.fillStyle = 'rgba(10, 5, 2, 0.72)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     ctx.restore();
     drawSettingsContent(ctx, 16, 52, W - 32, 434, true, closeBattleModal);
   }

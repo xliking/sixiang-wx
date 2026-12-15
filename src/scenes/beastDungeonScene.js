@@ -17,22 +17,26 @@
 
   const TIER_BADGE = {
     four_symbols: { name: '四象圣兽', bg: '#065f46', border: '#34d399', text: '#a7f3d0' },
-    fierce_four:  { name: '太古四凶', bg: '#581c87', border: '#e879f9', text: '#f5d0fe' },
+    fierce_four:  { name: '太古四凶', bg: '#7c2d12', border: '#e879f9', text: '#fde68a' },
     primordial:   { name: '上古神兽', bg: '#7c2d12', border: '#facc15', text: '#fef08a' },
   };
 
   let activeTier = 'all';
-  let pageIdx = 0;
+  let scrollY = 0;
+  let maxScrollY = 0;
 
   function enter(params) {
+    scrollY = 0;
     if (params && params.tier) {
       activeTier = params.tier;
-      pageIdx = 0;
     } else if (params && params.beastId) {
       activeTier = 'all';
-      const all = App.Config.getBeastDungeons();
-      const idx = all.findIndex((d) => d.beastId === params.beastId);
-      pageIdx = idx >= 0 ? Math.floor(idx / PAGE_SIZE) : 0;
+    }
+  }
+
+  function onDrag(dx, dy) {
+    if (maxScrollY > 0) {
+      scrollY = Math.max(0, Math.min(maxScrollY, scrollY - dy));
     }
   }
 
@@ -44,82 +48,73 @@
     const time = rawTime || 0;
     const W = App.Platform.LOGICAL_W;
     const H = App.Platform.LOGICAL_H;
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : { panelLeft: 14, panelRight: W - 14, panelW: W - 28 };
+    const PX = safe.panelLeft, PR = safe.panelRight;
     const st = App.State.get();
     const allDungeons = App.Config.getBeastDungeons();
     const lordLv = st.lordLevel || 1;
 
     // 洪荒祭坛深色玄金大底板
     ctx.fillStyle = '#120a06';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
-    // 满高洪荒神殿画框（y=58..532，彻底消除底部留白与冗余返回条）
+    // ================= 左侧竖排阶位筛选栏 =================
+    const sideX = PX, sideW = 138, panelY = 58, panelH = 474;
+    App.UI.drawPanel(ctx, sideX, panelY, sideW, panelH, { r: 12, bg: '#211008', border: '#d97706', lineWidth: 1.8 });
     ctx.save();
-    App.UI.roundRect(ctx, 26, 58, W - 52, 474, 15);
-    const bgG = ctx.createLinearGradient(26, 58, 26, 532);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 14px "PingFang SC", serif';
+    ctx.fillText('万兽秘境', sideX + sideW / 2, panelY + 24);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '10px "PingFang SC", sans-serif';
+    ctx.fillText(`索 ${st.ropes || 0} · 金索 ${st.goldRopes || 0}`, sideX + sideW / 2, panelY + 41);
+    ctx.restore();
+
+    TIER_TABS.forEach((tb, idx) => {
+      const isCur = activeTier === tb.id;
+      const by = panelY + 54 + idx * 46;
+      App.UI.drawButton(ctx, sideX + 8, by, sideW - 16, 38, tb.label, {
+        r: 8,
+        grad: isCur ? ['#d97706', '#92400e'] : ['#180b06', '#120804'],
+        border: isCur ? '#fef08a' : 'rgba(217, 119, 6, 0.42)',
+        color: isCur ? '#fffbeb' : '#e7d5b8',
+        fontSize: 12,
+      }, () => {
+        if (activeTier !== tb.id) {
+          activeTier = tb.id;
+          scrollY = 0;
+        }
+      });
+      if (isCur) {
+        ctx.save();
+        ctx.fillStyle = '#fef08a';
+        App.UI.roundRect(ctx, sideX + 11, by + 9, 3.5, 20, 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    });
+
+    App.UI.drawButton(ctx, sideX + 8, panelY + panelH - 48, sideW - 16, 38, '前往四象兽栏', {
+      r: 8, grad: ['#0f766e', '#115e59'], border: '#99f6e4', fontSize: 11.5,
+    }, () => App.Main.goScene('beast'));
+
+    // ================= 右侧全高上下滚动神兽副本卡片网格（无分页！） =================
+    const mainX = sideX + sideW + 8;
+    const mainW = PR - mainX;
+    ctx.save();
+    App.UI.roundRect(ctx, mainX, panelY, mainW, panelH, 12);
+    const bgG = ctx.createLinearGradient(mainX, panelY, mainX, panelY + panelH);
     bgG.addColorStop(0, '#26140b');
     bgG.addColorStop(0.55, '#180c07');
     bgG.addColorStop(1, '#100805');
     ctx.fillStyle = bgG;
     ctx.fill();
     ctx.strokeStyle = '#d97706';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-
-    App.UI.roundRect(ctx, 31, 63, W - 62, 464, 12);
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.25)';
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
-
-    // 顶部神兽猎场导航横匾（去繁就简：标题 + 四象/四凶/上古筛选签 + 绳索库存 + 右上角 ✕）
-    App.UI.drawPanel(ctx, 36, 66, W - 72, 42, { r: 10, bg: '#1b0c06', border: '#b45309', lineWidth: 1.6 });
-    const iconImg = App.Assets.get('icon_beast_dungeon');
-    if (iconImg) ctx.drawImage(iconImg, 44, 70, 34, 34);
-
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 16px "PingFang SC", serif';
-    ctx.fillText('万兽秘境', iconImg ? 84 : 48, 87);
-    ctx.restore();
-
-    let tabX = 166;
-    TIER_TABS.forEach((tb) => {
-      const isCur = activeTier === tb.id;
-      App.UI.drawButton(ctx, tabX, 73, 86, 28, tb.label, {
-        r: 7,
-        grad: isCur ? ['#d97706', '#92400e'] : undefined,
-        bg: isCur ? undefined : 'rgba(42, 20, 10, 0.78)',
-        border: isCur ? '#fef08a' : 'rgba(217, 119, 6, 0.42)',
-        color: isCur ? '#fffbeb' : '#e7d5b8',
-        fontSize: 11,
-      }, () => {
-        if (activeTier !== tb.id) {
-          activeTier = tb.id;
-          pageIdx = 0;
-        }
-      });
-      tabX += 92;
-    });
-
-    // 缚兽索库存轻巧胶囊 + 灵栏快捷入口 + 右上角 ✕ 关闭按钮
-    App.UI.drawPanel(ctx, W - 318, 73, 146, 28, { r: 14, bg: 'rgba(15, 23, 42, 0.78)', border: 'rgba(56, 189, 248, 0.55)', lineWidth: 1.2 });
-    App.UI.drawMiniIcon(ctx, 'res_rope', W - 310, 77, 20);
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#e0f2fe';
-    ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-    ctx.fillText(`索 ${st.ropes || 0} · 金索 ${st.goldRopes || 0}`, W - 286, 87);
-    ctx.restore();
-
-    App.UI.drawButton(ctx, W - 164, 73, 82, 28, '前往兽栏', {
-      r: 7, grad: ['#0f766e', '#115e59'], border: '#99f6e4', fontSize: 10.5,
-    }, () => App.Main.goScene('beast'));
-
-    App.UI.drawCloseButton(ctx, W - 74, 71, 32, () => App.Main.goScene('map'));
 
     const dungeons = allDungeons.filter((d) => {
       if (activeTier === 'all') return true;
@@ -127,27 +122,32 @@
       return resolveTier(bCfg, d.beastId) === activeTier;
     });
 
-    const totalPages = Math.max(1, Math.ceil(dungeons.length / PAGE_SIZE));
-    if (pageIdx >= totalPages) pageIdx = totalPages - 1;
-    if (pageIdx < 0) pageIdx = 0;
-    const pageList = dungeons.slice(pageIdx * PAGE_SIZE, (pageIdx + 1) * PAGE_SIZE);
+    const clipX = mainX + 10, clipY = panelY + 10, clipW = mainW - 24, clipH = panelH - 20;
+    const gap = 10, gapY = 12;
+    const cols = Math.max(3, Math.floor((clipW + gap) / (210 + gap)));
+    const cardW = Math.floor((clipW - gap * (cols - 1)) / cols);
+    const cardH = 398;
+    const totalRows = Math.ceil(dungeons.length / cols);
+    maxScrollY = Math.max(0, totalRows * cardH + Math.max(0, totalRows - 1) * gapY + 4 - clipH);
+    scrollY = Math.max(0, Math.min(maxScrollY, scrollY));
 
-    const startX = 38;
-    const startY = 116;
-    const gap = 12;
-    const cardW = 212;
-    const cardH = 404;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(clipX - 2, clipY, clipW + 4, clipH);
+    ctx.clip();
 
-    pageList.forEach((d, idx) => {
+    dungeons.forEach((d, idx) => {
       const bCfg = App.Config.BEASTS[d.beastId];
       if (!bCfg) return;
+      const col = idx % cols, row = Math.floor(idx / cols);
+      const cx = clipX + col * (cardW + gap);
+      const cy = clipY + row * (cardH + gapY) - scrollY;
+      if (cy + cardH < clipY || cy > clipY + clipH) return;
       const owned = st.ownedBeasts[d.beastId];
       const tierKey = resolveTier(bCfg, d.beastId);
       const tBadge = TIER_BADGE[tierKey] || TIER_BADGE.four_symbols;
       const reqLv = App.Config.getBeastUnlockLv ? App.Config.getBeastUnlockLv(d.beastId) : (d.unlockLordLv || 15);
       const cardUnlocked = lordLv >= reqLv;
-      const cx = startX + idx * (cardW + gap);
-      const cy = startY;
       const midX = cx + cardW / 2;
 
       // 神兽本命元素图腾柱卡片
@@ -311,35 +311,41 @@
           }
           App.Main.startBattle('beast', d.id, { level: d });
         };
+        const bBtnY = cy + 336;
+        const bInView = bBtnY + 50 > clipY && bBtnY < clipY + clipH;
         if (hasSta || !adsOn) {
-          App.UI.drawButton(ctx, cx + 16, cy + 338, cardW - 32, 50, owned ? '再次讨伐 · 升星夺宝' : '讨伐并抓捕', {
+          App.UI.drawButton(ctx, cx + 16, bBtnY, cardW - 32, 50, owned ? '再次讨伐 · 升星夺宝' : '讨伐并抓捕', {
             r: 10,
             grad: ['#f97316', '#7c2d12'],
             border: '#fef08a',
             fontSize: 13,
             subText: `消耗 ${costSta} 粮草体力`,
-          }, onBeastAct);
+            disabled: !bInView,
+          }, bInView ? onBeastAct : null);
         } else {
-          App.UI.drawAdButton(ctx, cx + 16, cy + 338, cardW - 32, 50, '免费补粮 +15', {
+          App.UI.drawAdButton(ctx, cx + 16, bBtnY, cardW - 32, 50, '免费补粮 +15', {
             r: 10,
             fontSize: 13,
             subText: '恢复军粮后立即讨伐',
-          }, onBeastAct);
+          }, bInView ? onBeastAct : null);
         }
       }
     });
+    ctx.restore();
 
-    // 左右两侧翻页耳标按钮
-    App.UI.drawSidePageButtons(ctx, pageIdx, totalPages, (nextP) => {
-      pageIdx = nextP;
-    }, {
-      cy: 318,
-      grad: ['#78350f', '#2b1206'],
-      border: '#f59e0b',
-      arrowColor: '#fef08a',
-    });
+    if (maxScrollY > 0) {
+      const sbX = mainX + mainW - 9;
+      const thumbH = Math.max(34, Math.round((clipH / (clipH + maxScrollY)) * clipH));
+      const thumbY = clipY + Math.round((scrollY / maxScrollY) * (clipH - thumbH));
+      ctx.save();
+      App.UI.roundRect(ctx, sbX, clipY, 5, clipH, 2.5);
+      ctx.fillStyle = 'rgba(217, 119, 6, 0.22)'; ctx.fill();
+      App.UI.roundRect(ctx, sbX, thumbY, 5, thumbH, 2.5);
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.82)'; ctx.fill();
+      ctx.restore();
+    }
   }
 
   App.Scenes = App.Scenes || {};
-  App.Scenes.beastDungeon = { enter, render };
+  App.Scenes.beastDungeon = { enter, render, onDrag };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

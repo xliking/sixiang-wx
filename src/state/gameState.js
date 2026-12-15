@@ -479,33 +479,6 @@
     return cachedLineupBond || { activeFaction: null, activeFourSymbols: [], activeBonds: [], mechanics: {} };
   }
 
-  function getEquippedStratagems() {
-    const stCfg = App.Config.STRATAGEMS || {};
-    const cards = stCfg.cards || {};
-    const maxEq = Math.max(1, stCfg.maxEquip || 2);
-    const lvs = state.stratagemLvs || {};
-    const raw = (state.equippedStratagems && state.equippedStratagems.length)
-      ? state.equippedStratagems
-      : (stCfg.starterEquipped || ['st_fire', 'st_arrows']);
-    const out = [];
-    const seen = new Set();
-    for (let i = 0; i < raw.length && out.length < maxEq; i++) {
-      const cid = raw[i];
-      if (cid && cards[cid] && !seen.has(cid)) {
-        seen.add(cid);
-        out.push(Object.assign({}, cards[cid], { lv: Math.max(1, Number(lvs[cid]) || 1) }));
-      }
-    }
-    return out;
-  }
-
-  function getStratagemPower() {
-    if (!state.factionId) return 0;
-    const stCfg = App.Config.STRATAGEMS || {};
-    const perLv = stCfg.powerPerLv || 260;
-    return getEquippedStratagems().reduce((s, c) => s + (c.lv || 1) * perLv, 0);
-  }
-
   function getTeamPower() {
     ensureDerivedIndex();
     if (teamPowerCache !== null) return teamPowerCache;
@@ -527,7 +500,6 @@
         supCnt++;
       }
     });
-    total += getStratagemPower();
     teamPowerCache = total;
     return total;
   }
@@ -571,8 +543,7 @@
   let state = { factionId: null, lordLevel: 1, lordExp: 0, gold: 0, ingot: 0, soul: 0, stamina: 0, staminaUpdatedAt: Date.now(), ropes: 0, goldRopes: 0,
     arenaRank: 9999, arenaTickets: 0, arenaDefense: null, guildCoin: 0, signDays: 0, lastSignDate: '', wheelTickets: 0, wheelTotalSpins: 0, maxClearedOrder: 0, towerFloor: 0,
     shopOffers: [], shopUpdatedAt: 0, ingotShopOffers: [], ingotShopUpdatedAt: 0, items: {}, questProgress: { claimed: {}, boxClaimed: {} }, weeklyProgress: { claimed: {} }, claimedAchievements: {},
-    patrolClaimedAt: Date.now() - 3600000, patrolQuick: { date: '', freeUsed: 0 },
-    adCounts: {}, clearedLevels: {}, ownedGenerals: {}, hostedGenerals: {}, rentedGenerals: {}, governors: {},
+    adCounts: {}, clearedLevels: {}, ownedGenerals: {}, hostedGenerals: {}, rentedGenerals: {},
     recruitPity: {}, ownedBeasts: {}, activeBeastId: null, supportBeastIds: [], ownedArtifacts: {}, activeArtifactId: null, deployIds: [], inventory: [] };
   const EMPTY = JSON.stringify(state);
   let busy = false;
@@ -614,7 +585,8 @@
     const need = featureLockLv(id);
     if (!need) return true;
     const f = (App.Config.FEATURES || {})[id] || {};
-    App.UI.showToast(`主公等级达到 ${need} 级后开启【${f.name || id}】`, '#fca5a5');
+    const name = id === 'camp' ? '练兵营' : (f.name || id);
+    App.UI.showToast(`主公等级达到 ${need} 级后开启【${name}】`, '#fca5a5');
     return false;
   }
 
@@ -787,76 +759,12 @@
     return canFreeSignToday() || hasUnclaimedQuestOrBox() || hasUnclaimedWeeklyQuest() || hasUnclaimedAchievement();
   }
 
-  const GOV_OFFICES = [
-    { slot: 1, name: '司隶校尉府', unlockOrder: 1 },
-    { slot: 2, name: '兖豫都督府', unlockOrder: 8 },
-    { slot: 3, name: '冀幽镇北府', unlockOrder: 16 },
-    { slot: 4, name: '荆襄水军府', unlockOrder: 32 },
-    { slot: 5, name: '巴蜀益州府', unlockOrder: 56 },
-    { slot: 6, name: '江东扬州府', unlockOrder: 88 },
-  ];
-
-  function getGovernorRateFor(gid, gNode) {
-    const base = App.Config.GENERALS[gid];
-    const g = gNode || (state.ownedGenerals && state.ownedGenerals[gid]);
-    if (!base || !g) return 0;
-    const p = App.Config.PATROL || {};
-    const rar = base.rarity || 'B';
-    const rBase = rar === 'SSS' ? (p.govRateSSS || 0.12)
-      : (rar === 'SS' ? (p.govRateSS || 0.095)
-        : (rar === 'S' ? (p.govRateS || 0.07)
-          : (rar === 'A' ? (p.govRateA || 0.05) : (p.govRateB || 0.035))));
-    const star = Math.max(1, g.star || 1);
-    const lv = Math.max(1, g.lv || 1);
-    return rBase + (star - 1) * (p.govRatePerStar || 0.008) + Math.min(0.04, lv * 0.0003);
-  }
-
-  function getGovernorInfo() {
-    const cleared = Math.max(0, state.maxClearedOrder || 0);
-    const govs = state.governors || {};
-    const depSet = new Set(state.deployIds || []);
-    const seen = new Set();
-    let totalBonus = 0;
-    let activeCount = 0;
-    let openCount = 0;
-    const slots = GOV_OFFICES.map((o) => {
-      const unlocked = cleared >= o.unlockOrder;
-      if (unlocked) openCount++;
-      const rawGid = govs[String(o.slot)] || null;
-      const valid = unlocked && rawGid && !depSet.has(rawGid) && state.ownedGenerals[rawGid] && !seen.has(rawGid);
-      if (valid) {
-        seen.add(rawGid);
-        const rate = getGovernorRateFor(rawGid, state.ownedGenerals[rawGid]);
-        totalBonus += rate;
-        activeCount++;
-        return Object.assign({}, o, { unlocked, generalId: rawGid, rate });
-      }
-      return Object.assign({}, o, { unlocked, generalId: null, rate: 0 });
-    });
-    const idleCount = Object.keys(state.ownedGenerals || {}).filter((id) => !depSet.has(id) && !seen.has(id)).length;
-    const matBonus = activeCount * ((App.Config.PATROL && App.Config.PATROL.govMatDropPerSlot) || 0.015);
-    return {
-      slots,
-      openCount,
-      activeCount,
-      idleCount,
-      canAutoAssign: openCount > activeCount && idleCount > 0,
-      totalBonus,
-      totalBonusPct: Math.round(totalBonus * 100),
-      matBonusPct: +(matBonus * 100).toFixed(1),
-    };
-  }
-
   function getChapterGuide() {
     if (canFreeSignToday()) {
       return { title: '今日军饷待领', sub: '前往福利庆典领取今日签到重赏', btn: '领赏', scene: 'activity', tab: 'sign' };
     }
     if (hasUnclaimedQuestOrBox() || hasUnclaimedWeeklyQuest() || hasUnclaimedAchievement()) {
       return { title: '战令成就达成', sub: '有已完成的战令或霸业成就可领取', btn: '领取', scene: 'activity', tab: hasUnclaimedWeeklyQuest() ? 'weekly' : 'quest' };
-    }
-    const gov = getGovernorInfo();
-    if (gov.canAutoAssign) {
-      return { title: '州郡太守虚位', sub: `可委任闲置武将入驻督府提升岁贡`, btn: '委任', action: 'patrol' };
     }
     const maxDep = P.maxDeploy || 5;
     const canAddHero = (state.deployIds || []).length < maxDep && getDeployableGeneralIds().length > (state.deployIds || []).length;
@@ -880,58 +788,6 @@
       return { title: `征讨 · ${nextSt.name}`, sub: `攻克第 ${nextOrd} 关扩充九州版图与法宝灵材`, btn: '出征', action: 'nextStage', order: nextOrd };
     }
     return { title: '武侯八阵奇策', sub: '挑战征战秘境赢取传世神兵与仙魔灵丹', btn: '秘境', scene: 'challenge' };
-  }
-
-  function getPatrolInfo() {
-    const p = App.Config.PATROL || {};
-    const cleared = Math.max(0, state.maxClearedOrder || 0);
-    const gov = getGovernorInfo();
-    const govMult = 1 + gov.totalBonus;
-    const goldPerHour = ((p.baseGoldPerHour || 450) + cleared * (p.goldPerStagePerHour || 35)) * govMult;
-    const soulPerHour = ((p.baseSoulPerHour || 20) + cleared * (p.soulPerStagePerHour || 1.8)) * govMult;
-    const expPerHour = ((p.baseExpPerHour || 70) + cleared * (p.expPerStagePerHour || 4.5)) * govMult;
-    const maxHours = Math.max(1, p.maxHours || 12);
-    const minClaimMinutes = Math.max(1, p.minClaimMinutes || 5);
-    const now = (App.API && App.API.now) ? App.API.now() : Date.now();
-    const last = state.patrolClaimedAt || (now - 3600000);
-    const elapsedMs = Math.max(0, Math.min(maxHours * 3600000, now - last));
-    const hrs = elapsedMs / 3600000;
-    const mins = Math.floor(elapsedMs / 60000);
-    const gold = mins >= 1 ? Math.max(50, boosted('drop', Math.round(goldPerHour * hrs))) : 0;
-    const soul = mins >= 1 ? Math.max(2, boosted('drop', Math.round(soulPerHour * hrs))) : 0;
-    const exp = mins >= 1 ? Math.max(10, boosted('exp', Math.round(expPerHour * hrs))) : 0;
-    const boxEvery = Math.max(1, p.boxEveryHours || 3);
-    const boxes = Math.floor(hrs / boxEvery);
-    const pq = state.patrolQuick || {};
-    const freeMax = p.freeQuickDaily != null ? p.freeQuickDaily : 1;
-    const freeUsed = pq.date === getTodayKey() ? (pq.freeUsed || 0) : 0;
-    const freeQuickLeft = Math.max(0, freeMax - freeUsed);
-    const quickHours = Math.max(1, p.quickHours || 2);
-    const adLimit = ((App.Config.AD_REWARDS || {}).patrol_quick || {}).dailyLimit || 4;
-    const adCounts = state.adCounts || {};
-    const adUsed = adCounts.date === getTodayKey() ? (adCounts.patrol_quick || 0) : 0;
-    return {
-      cleared,
-      goldPerHour: Math.round(goldPerHour),
-      soulPerHour: Math.round(soulPerHour),
-      expPerHour: Math.round(expPerHour),
-      maxHours,
-      minClaimMinutes,
-      mins,
-      hrs,
-      gold,
-      soul,
-      exp,
-      boxes,
-      canClaim: mins >= minClaimMinutes,
-      freeQuickLeft,
-      quickHours,
-      quickGold: boosted('drop', Math.round(goldPerHour * quickHours)),
-      quickSoul: boosted('drop', Math.round(soulPerHour * quickHours)),
-      quickExp: boosted('exp', Math.round(expPerHour * quickHours)),
-      adLeft: Math.max(0, adLimit - adUsed),
-      gov,
-    };
   }
 
   function getShopRefreshSeconds() {
@@ -1123,6 +979,7 @@
     ACHIEVEMENTS,
     get: () => state,
     getRevision: () => saveRevision,
+    getSaveVersion: () => lastSaveVersion,
     getTodayKey,
     getWeekKey,
     getProfile: () => profile,
@@ -1134,8 +991,7 @@
     getExpForNextLevel, getItemCount, getItemCountByCat, canFreeSignToday, getCycleSignInfo,
     hasUnclaimedQuestOrBox, hasUnclaimedWeeklyQuest, hasUnclaimedAchievement, hasUnclaimedActivity,
     getGeneralMaxLv, getAdRewardAmount, getQuestReward, getWeeklyQuestReward, getQuestBoxReward, getActivePoints, getAchievementValue,
-    getPatrolInfo, getGovernorInfo, getGovernorRateFor, getChapterGuide, getLineupBondSummary,
-    getEquippedStratagems, getStratagemPower,
+    getChapterGuide, getLineupBondSummary,
     getCost, getStaminaCost,
     syncStamina, getNextStaminaSeconds, getEquippedMap, getBeastEquippedMap, getBeastExpNeed, getBeastStats,
     getGeneralStats, getGeneralPower, getStandaloneGeneralPower, getActiveRented, getEffectiveGeneral, getDeployableGeneralIds,
@@ -1182,9 +1038,6 @@
     demonRedeem: (id) => act('/api/demon/redeem', { id }),
     arenaReward: () => act('/api/arena/reward', {}, { color: '#fde047' }),
     saveArenaDefense: (clear) => act('/api/arena/defense', { clear: !!clear }, { color: '#fde047' }),
-    assignGovernor: (slot, generalId, auto) => act('/api/general/governor', { slot, generalId: generalId || null, auto: !!auto }, { color: '#fde047' }),
-    equipStratagems: (cardIds) => act('/api/general/stratagem/equip', { cardIds }, { color: '#fde047' }),
-    upgradeStratagem: (cardId) => act('/api/general/stratagem/upgrade', { cardId }, { color: '#4ade80' }),
     bazhenStart: (tier) => act('/api/bazhen/start', { tier: tier || 1 }, { color: '#fde047' }),
     bazhenNode: (nodeId, action, targetId) => act('/api/bazhen/node', { nodeId, action: action || '', targetId: targetId || '' }, { color: '#fde047' }),
     bazhenPickRelic: (relicId) => act('/api/bazhen/pick-relic', { relicId }, { color: '#4ade80' }),
@@ -1216,7 +1069,6 @@
     claimWeeklyQuest: (questId) => act('/api/quest/weekly-claim', { questId }, { color: '#fde047' }),
     claimQuestBox,
     claimAchievement: (id) => act('/api/achievement/claim', { id }, { color: '#fde047' }),
-    claimPatrol: (quick, ad) => act('/api/patrol/claim', { quick: !!quick, ad: !!ad }, { color: '#fde047' }),
     spinWheel: (ingotCost) => act('/api/wheel/spin', ingotCost > 0 ? { ingotCost: Math.floor(ingotCost) } : {}, { defer: true, silent: true }),
     claimAd: (type) => act('/api/ad/claim', { type }),
     exchangeCurrency: (direction, amount) => act('/api/shop/exchange', { direction, amount: Math.floor(Number(amount) || 0) }, { color: '#fde047' }),
@@ -1233,6 +1085,12 @@
     doubleReward: (battleId) => act('/api/battle/double', { battleId }),
     recruit: (battleId, ad) => act('/api/battle/recruit', { battleId, ad: !!ad }, { silent: true }),
     catchBeast: (battleId, goldRope) => act('/api/battle/catch', { battleId, goldRope: !!goldRope }, { silent: true }),
-    refresh: () => App.API.get('/api/player/state').then((res) => { if (res && res.ok && typeof res.adEnabled === 'boolean' && App.Config && App.Config.setAdEnabled) App.Config.setAdEnabled(res.adEnabled); if (res && res.ok && res.profile) Object.assign(profile, res.profile); if (res && res.ok && res.save) applyServerSave(res.save, res.saveVersion); return res; }),
+    refresh: () => App.API.get('/api/player/state').then((res) => {
+      if (res && res.ok && typeof res.adEnabled === 'boolean' && App.Config && App.Config.setAdEnabled) App.Config.setAdEnabled(res.adEnabled);
+      if (res && res.ok && res.profile) Object.assign(profile, res.profile);
+      if (res && res.ok && res.save) applyServerSave(res.save, res.saveVersion);
+      if (res && res.ok && App.Main && typeof App.Main.markDirty === 'function') App.Main.markDirty(400);
+      return res;
+    }),
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

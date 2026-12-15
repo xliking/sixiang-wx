@@ -4,7 +4,6 @@
   let selectedOrder = 1;
   let sweepModal = null; // 扫荡战利品捷报弹窗状态
   let showDeployModal = false; // 排兵布阵 · 九州点将台弹窗
-  let showPatrolModal = false; // 九州岁贡 · 离线挂机征饷弹窗
   let deployFilterTroop = 'all';
   let deployPage = 0;
   let selectedDeploySlot = -1;
@@ -17,6 +16,7 @@
 
   function enter(params) {
     const st = App.State.get();
+    App.Guide.enterMap(!!(params && params.newPlayer), st.maxClearedOrder);
     const progressOrder = Math.min(App.Config.TOTAL_STAGES, (st.maxClearedOrder || 0) + 1);
     const targetOrder = (params && params.selectOrder)
       ? Math.max(1, Math.min(App.Config.TOTAL_STAGES, Number(params.selectOrder) || progressOrder))
@@ -24,7 +24,6 @@
     activeChapter = Math.ceil(targetOrder / App.Config.STAGES_PER_CHAPTER);
     selectedOrder = targetOrder;
     sweepModal = null;
-    showPatrolModal = false;
     showDeployModal = !!(params && params.openDeploy);
     deployFilterTroop = 'all';
     deployPage = 0;
@@ -39,7 +38,7 @@
     const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
     const st = App.State.get(), pf = App.State.getProfile(), fac = App.Config.FACTIONS[st.factionId] || {};
     App.UI.addHit(0, 0, W, H, () => {});
-    ctx.save(); ctx.fillStyle = 'rgba(0, 0, 0, 0.6)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+    ctx.save(); ctx.fillStyle = 'rgba(0, 0, 0, 0.6)'; App.Platform.fillScreen(ctx); ctx.restore();
     const x = W / 2 - 210, y = 110, w = 420, h = 320;
     App.UI.drawPanel(ctx, x, y, w, h, { r: 14, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2.4 });
     App.UI.drawWoodHeader(ctx, x + 10, y + 10, w - 20, 40);
@@ -78,54 +77,66 @@
     App.UI.drawButton(ctx, x + 310, y + h - 54, 88, 38, '关闭', { r: 9, grad: ['#574c43', '#3b322b'], border: '#d6be92', fontSize: 12.5 }, () => { showProfile = false; });
   }
 
+  // 子页面标题与返回路径映射（王者荣耀式统一顶部导航）
+  const SUBPAGE_META = {
+    roster: { title: '名将营', res: ['gold', 'ingot', 'soul'] },
+    warehouse: { title: '军备仓库', res: ['gold', 'ingot', 'stamina'] },
+    arena: { title: '演武场', res: ['gold', 'ingot', 'stamina'] },
+    duel: { title: '群雄逐鹿', back: 'arena', res: ['gold', 'ingot'] },
+    beast: { title: '四象兽栏', res: ['gold', 'ingot', 'rope'] },
+    beastDungeon: { title: '神兽副本', res: ['gold', 'ingot', 'rope'] },
+    hire: { title: '聚贤佣馆', res: ['gold', 'ingot', 'soul'] },
+    mail: { title: '邮件公告', res: ['gold', 'ingot'] },
+    forge: { title: '锻器坊', res: ['gold', 'ingot', 'soul'] },
+    camp: { title: '练兵营', res: ['gold', 'ingot'] },
+    market: { title: '九州坊市', res: ['gold', 'ingot'] },
+    rank: { title: '风云榜', back: 'arena', res: ['gold', 'ingot'] },
+    shop: { title: '铜钱商城', res: ['gold', 'ingot'] },
+    ingotShop: { title: '元宝商店', res: ['gold', 'ingot'] },
+    wheel: { title: '天命抽奖', res: ['gold', 'ingot'] },
+    activity: { title: '福利活动', res: ['gold', 'ingot'] },
+    settings: { title: '主公名帖与设置', res: ['gold', 'ingot'] },
+    invite: { title: '邀请好友', res: ['gold', 'ingot'] },
+    guild: { title: '九州联盟', res: ['gold', 'ingot'] },
+    cityWar: { title: '九州夺城', back: 'guild', res: ['gold', 'ingot', 'stamina'] },
+    worldBoss: { title: '世界BOSS', res: ['gold', 'ingot'] },
+    challenge: { title: '征战秘境', res: ['gold', 'ingot', 'stamina'] },
+    bazhen: { title: '武侯八阵图', back: 'challenge', res: ['gold', 'ingot'] },
+    tower: { title: '铜雀天梯', res: ['gold', 'ingot'] },
+    demon: { title: '魔将挑战', res: ['gold', 'ingot'] },
+    bond: { title: '宿命将星谱', res: ['gold', 'ingot', 'soul'] },
+  };
+
   function drawTopBar(ctx) {
-    const W = App.Platform.LOGICAL_W;
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : {
+      left: 10, topLeft: 10, right: App.Platform.LOGICAL_W - 10,
+      topBarRight: App.Platform.LOGICAL_W - 10, menuSafeRight: App.Platform.LOGICAL_W - 10,
+    };
+    const vp = App.Platform.getViewport ? App.Platform.getViewport() : {
+      left: 0, top: 0, right: App.Platform.LOGICAL_W, bottom: App.Platform.LOGICAL_H,
+      width: App.Platform.LOGICAL_W, height: App.Platform.LOGICAL_H,
+    };
+    const barLeft = safe.topLeft != null ? safe.topLeft : safe.left;
+    const rightAnchor = safe.menuSafeRight != null ? safe.menuSafeRight : safe.topBarRight;
     const st = App.State.get();
     const fac = App.Config.FACTIONS[st.factionId];
     App.State.syncStamina();
 
-    App.UI.drawWoodHeader(ctx, 10, 6, W - 20, 48);
-
-    ctx.save();
-    ctx.fillStyle = fac.color;
-    App.UI.roundRect(ctx, 18, 14, 32, 32, 7);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 16px "PingFang SC", serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(fac.badge, 34, 30);
-
-    const nextExp = App.State.getExpForNextLevel(st.lordLevel || 1);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 12px "PingFang SC", sans-serif';
-    const pf = App.State.getProfile();
-    ctx.fillText(`${(pf.nickname || '').slice(0, 6)} Lv.${st.lordLevel || 1} (${st.lordExp || 0}/${nextExp})`, 54, 26, 124);
-    App.UI.drawBar(ctx, 54, 33, 122, 7.5, (st.lordExp || 0) / nextExp, '#38bdf8', '#1e293b');
-    ctx.restore();
-
-    // 点头像或名字查看个人信息
-    App.UI.addHit(14, 8, 166, 44, () => { showProfile = true; });
-
-    // ★ 单行一字排开全图形化胶囊栏（最右侧「破 X 城」右边实时统计展示已选出战英雄战力！）
     const sec = App.State.getNextStaminaSeconds();
     const tStr = st.stamina >= App.State.STAMINA_MAX
       ? '满'
       : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
     const staAdLimit = ((App.Config.AD_REWARDS || {}).stamina || {}).dailyLimit || 8;
     const remainStaAds = Math.max(0, staAdLimit - ((st.adCounts || {}).stamina || 0));
-
     const adGoldAmt = App.State.getAdRewardAmount ? App.State.getAdRewardAmount('gold_top', 'gold') : 2000;
     const adStaAmt = App.State.getAdRewardAmount ? App.State.getAdRewardAmount('stamina', 'stamina') : 20;
+    const adsOn = !!(App.Config && App.Config.isAdEnabled && App.Config.isAdEnabled());
 
     const claimGoldAd = () => {
       App.Platform.showRewardedAd('stamina', `观看激励视频，免费领取 +${adGoldAmt} 铜钱军饷！`, () => {
         App.State.claimAd('gold_top');
       });
     };
-
     const claimStaminaAd = () => {
       if (st.stamina >= App.State.STAMINA_MAX) {
         App.UI.showToast(`当前粮草体力已满（${App.State.STAMINA_MAX}/${App.State.STAMINA_MAX}），快去出征攻城吧！`, '#fde047');
@@ -143,72 +154,213 @@
         App.State.claimAd('stamina');
       });
     };
-
     const openExchange = () => {
       if (App.UI && App.UI.openExchangeModal) App.UI.openExchangeModal();
     };
 
-    const cy = 18, ch = 24;
-    const maxDep = (App.Config.PARAMS && App.Config.PARAMS.maxDeploy) || 5;
-    const heroPower = App.State.getDeployHeroPower ? App.State.getDeployHeroPower() : App.State.getTeamPower();
-    const adsOn = !!(App.Config && App.Config.isAdEnabled && App.Config.isAdEnabled());
+    const drawMiniResource = (kind, x, y, w, h) => {
+      if (kind === 'gold') {
+        App.UI.drawResCapsule(ctx, 'res_gold', x, y, w, h, `${st.gold}`, {
+          color: '#fbbf24', border: 'rgba(251, 191, 36, 0.58)', glow: 'rgba(251, 191, 36, 0.35)',
+          fontSize: 10.5, plusBadge: adsOn, plusColor: '#d97706', onPlusClick: adsOn ? claimGoldAd : null,
+        }, adsOn ? claimGoldAd : null);
+      } else if (kind === 'ingot') {
+        App.UI.drawResCapsule(ctx, 'res_ingot', x, y, w, h, `${st.ingot || 0}`, {
+          color: '#fef08a', border: 'rgba(250, 204, 21, 0.68)', glow: 'rgba(245, 158, 11, 0.42)',
+          fontSize: 10.5, plusBadge: adsOn, plusColor: '#b45309', onPlusClick: adsOn ? openExchange : null,
+        }, openExchange);
+      } else if (kind === 'soul') {
+        App.UI.drawResCapsule(ctx, 'res_soul', x, y, w, h, `${st.soul}`, {
+          color: '#f0abfc', border: 'rgba(232, 121, 249, 0.55)', glow: 'rgba(217, 70, 239, 0.36)', fontSize: 10.5,
+        }, () => App.Main.goScene('roster'));
+      } else if (kind === 'stamina') {
+        const staFull = st.stamina >= App.State.STAMINA_MAX;
+        App.UI.drawResCapsule(ctx, 'res_stamina', x, y, w, h, `${st.stamina}/${App.State.STAMINA_MAX}`, {
+          color: '#bbf7d0', border: 'rgba(74, 222, 128, 0.58)', glow: 'rgba(74, 222, 128, 0.35)',
+          fontSize: 10.5, ratio: Math.min(1, st.stamina / App.State.STAMINA_MAX), barColor: 'rgba(22, 163, 74, 0.42)',
+          plusBadge: adsOn, plusColor: '#16a34a', plusDisabled: remainStaAds <= 0 || staFull,
+          onPlusClick: adsOn ? claimStaminaAd : null,
+        }, adsOn ? claimStaminaAd : null);
+      } else if (kind === 'rope') {
+        const ropeTxt = (st.goldRopes || 0) > 0 ? `索${st.ropes}·金${st.goldRopes}` : `缚索 ${st.ropes}`;
+        App.UI.drawResCapsule(ctx, 'res_rope', x, y, w, h, ropeTxt, {
+          color: '#7dd3fc', border: 'rgba(56, 189, 248, 0.55)', glow: 'rgba(56, 189, 248, 0.36)', fontSize: 10,
+        }, () => App.Main.goScene('beastDungeon'));
+      } else if (kind === 'power') {
+        const maxDep = (App.Config.PARAMS && App.Config.PARAMS.maxDeploy) || 5;
+        const heroPower = App.State.getDeployHeroPower ? App.State.getDeployHeroPower() : App.State.getTeamPower();
+        App.UI.drawResCapsule(ctx, 'res_power', x, y, w, h, `战力 ${heroPower}`, {
+          color: '#fde047', border: 'rgba(250, 204, 21, 0.65)', glow: 'rgba(249, 115, 22, 0.40)', fontSize: 10.5,
+        }, () => {
+          if (inMapRender) openDeployModal();
+          else App.Main.goScene('map', { openDeploy: true });
+        });
+      }
+    };
 
-    // 1. 铜钱胶囊（广告开启时展示右侧 + 号领军饷；关闭时隐藏 + 号）
-    App.UI.drawResCapsule(ctx, 'res_gold', 180, cy, 104, ch, `${st.gold}`, {
-      color: '#fbbf24', border: 'rgba(251, 191, 36, 0.60)', glow: 'rgba(251, 191, 36, 0.45)',
-      fontSize: 10.5, plusBadge: adsOn, plusColor: '#d97706', onPlusClick: adsOn ? claimGoldAd : null,
-    }, adsOn ? claimGoldAd : null);
+    const RES_WIDTH = { gold: 98, ingot: 88, soul: 84, stamina: 106, rope: 94, power: 112 };
 
-    // 2. 元宝胶囊（点击打开九州钱庄·铜钱⇄元宝互转；广告关闭时不展示 + 号）
-    App.UI.drawResCapsule(ctx, 'res_ingot', 290, cy, 92, ch, `${st.ingot || 0}`, {
-      color: '#fef08a', border: 'rgba(250, 204, 21, 0.72)', glow: 'rgba(245, 158, 11, 0.52)',
-      fontSize: 10.5, plusBadge: adsOn, plusColor: '#b45309', onPlusClick: adsOn ? openExchange : null,
-    }, openExchange);
+    // ==================== 模式 A：大地图主大厅（左上名片 + 铜钱/元宝/体力 + 居中关卡牌匾 + 战力） ====================
+    if (inMapRender) {
+      const availW = Math.max(660, rightAnchor - barLeft);
+      const compact = availW < 860;
+      const gap = compact ? 6 : 8;
+      const cardGap = gap + 2;
+      const cardW = compact ? Math.max(164, Math.round(192 - (860 - availW) * 0.25)) : 192;
+      const goldW = compact ? 84 : RES_WIDTH.gold;
+      const ingotW = compact ? 76 : RES_WIDTH.ingot;
+      const staminaW = compact ? 94 : RES_WIDTH.stamina;
+      const powerW = compact ? 100 : RES_WIDTH.power;
+      const fixedW = cardW + cardGap + goldW + gap + ingotW + gap + staminaW + gap + gap + powerW;
+      const chapterW = Math.max(176, Math.min(260, availW - fixedW));
 
-    // 3. 将魂胶囊
-    App.UI.drawResCapsule(ctx, 'res_soul', 388, cy, 86, ch, `魂 ${st.soul}`, {
-      color: '#f0abfc', border: 'rgba(232, 121, 249, 0.55)', glow: 'rgba(217, 70, 239, 0.40)', fontSize: 10.5,
-    }, () => App.Main.goScene('roster'));
+      // 左上角半透明暗金主公名片
+      const cardX = barLeft;
+      const cardY = 8;
+      const cardH = 40;
+      ctx.save();
+      App.UI.roundRect(ctx, cardX, cardY, cardW, cardH, 10);
+      const cg = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH);
+      cg.addColorStop(0, 'rgba(34, 18, 9, 0.88)');
+      cg.addColorStop(1, 'rgba(18, 9, 4, 0.82)');
+      ctx.fillStyle = cg;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(217, 165, 74, 0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
 
-    // 4. 粮草体力胶囊（最多 60/60 满）
-    const staFull = st.stamina >= App.State.STAMINA_MAX;
-    App.UI.drawResCapsule(ctx, 'res_stamina', 480, cy, 138, ch, `${st.stamina}/${App.State.STAMINA_MAX} (${tStr})`, {
-      color: '#bbf7d0',
-      border: 'rgba(74, 222, 128, 0.58)',
-      glow: 'rgba(74, 222, 128, 0.38)',
-      fontSize: 10,
-      ratio: Math.min(1, st.stamina / App.State.STAMINA_MAX),
-      barColor: 'rgba(22, 163, 74, 0.42)',
-      plusBadge: adsOn,
-      plusColor: '#16a34a',
-      plusDisabled: remainStaAds <= 0 || staFull,
-      onPlusClick: adsOn ? claimStaminaAd : null,
-    }, adsOn ? claimStaminaAd : null);
+      ctx.fillStyle = fac.color;
+      App.UI.roundRect(ctx, cardX + 6, cardY + 5, 30, 30, 7);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 15px "PingFang SC", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(fac.badge, cardX + 21, cardY + 20);
 
-    // 5. 缚兽索/金索胶囊
-    const ropeTxt = (st.goldRopes || 0) > 0
-      ? `索${st.ropes}·金${st.goldRopes}`
-      : `缚索 ${st.ropes}`;
-    App.UI.drawResCapsule(ctx, 'res_rope', 624, cy, 96, ch, ropeTxt, {
-      color: '#7dd3fc', border: 'rgba(56, 189, 248, 0.52)', glow: 'rgba(56, 189, 248, 0.38)', fontSize: 10,
-    }, () => App.Main.goScene('beastDungeon'));
+      const nextExp = App.State.getExpForNextLevel(st.lordLevel || 1);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+      const pf = App.State.getProfile();
+      ctx.fillText(`${(pf.nickname || '').slice(0, 6)}  Lv.${st.lordLevel || 1}`, cardX + 43, cardY + 18, cardW - 52);
+      App.UI.drawBar(ctx, cardX + 43, cardY + 25, cardW - 54, 6.5, (st.lordExp || 0) / nextExp, '#38bdf8', '#1e293b');
+      ctx.restore();
+      App.UI.addHit(cardX, cardY, cardW, cardH, () => { App.Main.goScene('settings'); });
 
-    // 6. 攻城进度胶囊
-    App.UI.drawResCapsule(ctx, 'res_stage', 726, cy, 86, ch, `破 ${st.maxClearedOrder || 0} 城`, {
-      color: '#fed7aa', border: 'rgba(251, 146, 60, 0.52)', glow: 'rgba(239, 68, 68, 0.38)', fontSize: 10,
-    }, () => App.Main.goScene('map'));
+      // 左侧资源：铜钱、元宝
+      let rx = cardX + cardW + cardGap;
+      drawMiniResource('gold', Math.round(rx), 15, goldW, 26);
+      rx += goldW + gap;
+      drawMiniResource('ingot', Math.round(rx), 15, ingotW, 26);
+      rx += ingotW + gap;
 
-    // 7. 出战英雄战力胶囊
-    const pwrTxt = `战力 ${heroPower} (${st.deployIds.length}/${maxDep})`;
+      // 中间：当前章节关卡牌匾
+      const chX = Math.round(rx);
+      const chY = 12;
+      const chH = 32;
+      const chCenterX = chX + chapterW / 2;
+      const progressOrder = Math.min(App.Config.TOTAL_STAGES, (st.maxClearedOrder || 0) + 1);
+      const progressCh = Math.ceil(progressOrder / App.Config.STAGES_PER_CHAPTER);
+      const chInfo = App.Config.getChapterInfo(activeChapter);
+      App.UI.drawPanel(ctx, chX, chY, chapterW, chH, { r: 16, bg: 'rgba(42, 22, 10, 0.92)', border: '#d4a34b', lineWidth: 1.6 });
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 13.5px "PingFang SC", serif';
+      ctx.fillText(`群英志 · ${chInfo.name}`, chCenterX, chY + chH / 2 + 0.5, chapterW - 22);
+      ctx.restore();
+
+      // 若翻阅到后续章节预览时，牌匾正下方提供一键【◀ 回当前战线】胶囊签
+      if (activeChapter !== progressCh) {
+        App.UI.drawButton(ctx, Math.round(chCenterX - 58), chY + chH + 5, 116, 22, '◀ 回当前战线', {
+          r: 11, grad: ['#b45309', '#78350f'], border: '#fde047', fontSize: 10,
+        }, () => {
+          activeChapter = progressCh;
+          selectedOrder = progressOrder;
+        });
+      }
+
+      rx += chapterW + gap;
+      // 关卡牌匾右侧：体力、战力
+      drawMiniResource('stamina', Math.round(rx), 15, staminaW, 26);
+      rx += staminaW + gap;
+      drawMiniResource('power', Math.round(rx), 15, powerW, 26);
+      return;
+    }
+
+    // ==================== 模式 B：所有功能子页面（王者荣耀式通宽顶栏：左「‹ 返回 | 标题」，右 2~3 项精简货币） ====================
+    // 1. 全屏通宽暗檀鎏金顶部导航条（y = vp.top .. 50，与下方主面板严丝合缝）
+    const navH = 50;
     ctx.save();
-    ctx.font = 'bold 10px "PingFang SC", "Microsoft YaHei", sans-serif';
-    const pwrW = Math.max(114, Math.min(132, Math.ceil(ctx.measureText(pwrTxt).width) + 34));
+    const bgG = ctx.createLinearGradient(0, 0, 0, navH);
+    bgG.addColorStop(0, '#2b1509');
+    bgG.addColorStop(0.55, '#1d0e06');
+    bgG.addColorStop(1, '#140903');
+    ctx.fillStyle = bgG;
+    ctx.fillRect(vp.left - 2, vp.top - 2, vp.width + 4, navH - (vp.top - 2));
+
+    // 底边精致鎏金横线 + 柔和投影
+    const lineG = ctx.createLinearGradient(vp.left, 0, vp.right, 0);
+    lineG.addColorStop(0, 'rgba(180, 125, 48, 0.15)');
+    lineG.addColorStop(0.2, 'rgba(245, 198, 92, 0.82)');
+    lineG.addColorStop(0.8, 'rgba(245, 198, 92, 0.82)');
+    lineG.addColorStop(1, 'rgba(180, 125, 48, 0.15)');
+    ctx.fillStyle = lineG;
+    ctx.fillRect(vp.left - 2, navH - 1.5, vp.width + 4, 1.5);
     ctx.restore();
-    App.UI.drawResCapsule(ctx, 'res_power', 818, cy, pwrW, ch, pwrTxt, {
-      color: '#fde047', border: 'rgba(250, 204, 21, 0.68)', glow: 'rgba(249, 115, 22, 0.46)', fontSize: 10,
-    }, () => {
-      if (inMapRender) openDeployModal();
-      else App.Main.goScene('map', { openDeploy: true });
+
+    // 3. 左侧：王者式「‹ 返回」按钮 + 鎏金竖线 + 当前子页面大标题
+    const curScene = (App.Main && App.Main.getScene) ? App.Main.getScene() : '';
+    const meta = SUBPAGE_META[curScene] || { title: '群英志', res: ['gold', 'ingot'] };
+    const backTarget = meta.back || 'map';
+
+    const backX = barLeft;
+    const backY = 10;
+    const backW = 74;
+    const backH = 30;
+    ctx.save();
+    App.UI.roundRect(ctx, backX, backY, backW, backH, 15);
+    const btnG = ctx.createLinearGradient(backX, backY, backX, backY + backH);
+    btnG.addColorStop(0, 'rgba(120, 62, 22, 0.88)');
+    btnG.addColorStop(1, 'rgba(66, 31, 10, 0.92)');
+    ctx.fillStyle = btnG;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(245, 198, 92, 0.72)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 13.5px "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('‹  返回', backX + backW / 2 - 1, backY + backH / 2 + 0.5);
+
+    // 竖金分割线 + 页面标题
+    const divX = backX + backW + 14;
+    ctx.fillStyle = 'rgba(245, 198, 92, 0.45)';
+    ctx.fillRect(divX, 15, 1.5, 20);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fff6d6';
+    ctx.font = 'bold 17px "PingFang SC", serif';
+    ctx.fillText(meta.title, divX + 12, 26);
+    ctx.restore();
+
+    App.UI.addHit(backX - 4, backY - 4, backW + 8, backH + 8, () => {
+      App.Main.goScene(backTarget);
+    });
+
+    // 4. 右侧：仅显示与当前子页面相关的 2~3 个精简货币胶囊（右对齐避开微信胶囊与「更多游戏」）
+    const subRes = meta.res || ['gold', 'ingot'];
+    const subGap = 8;
+    const subTotalW = subRes.reduce((s, k) => s + RES_WIDTH[k], 0) + subGap * (subRes.length - 1);
+    let sx = Math.max(divX + 120, rightAnchor - subTotalW);
+    subRes.forEach((k) => {
+      drawMiniResource(k, Math.round(sx), 13, RES_WIDTH[k], 24);
+      sx += RES_WIDTH[k] + subGap;
     });
   }
 
@@ -235,7 +387,7 @@
     ctx.fill();
 
     if (needsMedallion) {
-      // 为无圆框的资源小图（如九州岁贡、排兵布阵）补绘与其它功能图标完全一致的暗红古铜鎏金圆盘底框！
+      // 为无圆框的资源小图补绘与其它功能图标完全一致的暗红古铜鎏金圆盘底框！
       const rg = ctx.createRadialGradient(cx, cy - 3, 2, cx, cy, 18.5);
       rg.addColorStop(0, '#6b2414');
       rg.addColorStop(1, '#2b0f08');
@@ -399,11 +551,18 @@
     return cvs;
   }
 
-  // ★ 自动排布章节城池坐标与铭牌防重叠解算器（按章节缓存，零逐帧重算！）
-  function layoutChapterCities(ctx, chLevels, cacheKey) {
+  // ★ 自动排布章节城池坐标与铭牌防重叠解算器（按章节+安全区宽度缓存，宽屏自适应舒展排布！）
+  function layoutChapterCities(ctx, chLevels, cacheKey, safe) {
     if (cacheKey && cacheKey === cachedLayoutKey && cachedLayoutNodes) {
       return cachedLayoutNodes;
     }
+    const sb = safe || { left: 10, right: 950, width: 940, centerX: 480 };
+    const minXBound = sb.left + 36;
+    const maxXBound = sb.right - 36;
+    const spanRatio = Math.max(1, (maxXBound - minXBound) / (916 - 44));
+    const leftBadgeEnd = (sb.topLeft != null ? sb.topLeft : sb.left) + 344;
+    const rightBadgeStart = sb.right - 344;
+
     ctx.save();
     ctx.font = 'bold 10px "PingFang SC", sans-serif';
     const nodes = chLevels.map((lv, idx) => {
@@ -414,7 +573,7 @@
         idx,
         label,
         pillW,
-        nx: lv.x,
+        nx: sb.centerX + (lv.x - 480) * spanRatio,
         ny: lv.y,
       };
     });
@@ -422,10 +581,10 @@
 
     const clampNode = (n) => {
       const halfW = Math.max(38, Math.ceil(n.pillW / 2));
-      // 严格避开左右翻章侧签（x<=36 与 x>=924）
-      n.nx = Math.max(44 + halfW, Math.min(916 - halfW, n.nx));
+      // 严格避开左右翻章侧签
+      n.nx = Math.max(minXBound + halfW, Math.min(maxXBound - halfW, n.nx));
       // 计入城池关隘本体半宽与顶部「★已攻克」角标高度（ny-54），100% 杜绝与左上/右上双排功能图标区重叠！
-      const underSideBadges = (n.nx - halfW < 354) || (n.nx + halfW > 606);
+      const underSideBadges = (n.nx - halfW < leftBadgeEnd) || (n.nx + halfW > rightBadgeStart);
       const minTopY = underSideBadges ? 244 : 194;
       n.ny = Math.max(minTopY, Math.min(402, n.ny));
     };
@@ -550,29 +709,21 @@
     ctx.restore();
   }
 
-  // ★ 古风护眼羊皮卷章节大地图渲染（采用4幅温润手绘古地图原画轮换，彻底移除刺眼变色滤镜、上下颠倒与杂乱涂鸦线！）
+  // ★ 古风护眼羊皮卷章节大地图渲染（采用4幅温润手绘古地图原画轮换，按全屏 cover 无缝铺满，消除全面屏黑边）
   function drawChapterWorldMap(ctx, ch, W, H, time) {
     const theme = App.Config.getChapterMapTheme ? App.Config.getChapterMapTheme(ch) : null;
     const mapImg = (theme && App.Assets.get(theme.mapKey)) || App.Assets.get('bg_map');
 
     if (mapImg) {
-      ctx.save();
-      if (theme && theme.flipX) {
-        ctx.translate(W, 0);
-        ctx.scale(-1, 1);
-      }
-      ctx.drawImage(mapImg, 0, 0, W, H);
-      ctx.restore();
+      App.Platform.drawCoverImage(ctx, mapImg, { flipX: !!(theme && theme.flipX) });
 
       if (theme && theme.tint) {
         ctx.save();
-        ctx.fillStyle = theme.tint;
-        ctx.fillRect(0, 0, W, H);
+        App.Platform.fillScreen(ctx, theme.tint);
         ctx.restore();
       }
     } else {
-      ctx.fillStyle = '#d8c28a';
-      ctx.fillRect(0, 0, W, H);
+      App.Platform.fillScreen(ctx, '#d8c28a');
     }
   }
 
@@ -590,33 +741,12 @@
   function render(ctx, time) {
     const W = App.Platform.LOGICAL_W;
     const H = App.Platform.LOGICAL_H;
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : { left: 10, right: W - 10, width: W - 20, centerX: W / 2 };
     const st = App.State.get();
 
     drawChapterWorldMap(ctx, activeChapter, W, H, time);
 
-    // 顶部居中只展示当前章节名牌匾（绝不显示总章数与共800关！）
-    const progressOrder = Math.min(App.Config.TOTAL_STAGES, (st.maxClearedOrder || 0) + 1);
-    const progressCh = Math.ceil(progressOrder / App.Config.STAGES_PER_CHAPTER);
-    const chInfo = App.Config.getChapterInfo(activeChapter);
-    App.UI.drawPanel(ctx, W / 2 - 134, 60, 268, 34, { r: 17, bg: 'rgba(42, 22, 10, 0.92)', border: '#d4a34b', lineWidth: 1.7 });
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 14px "PingFang SC", serif';
-    ctx.fillText(`群英志 · ${chInfo.name}`, W / 2, 82, 248);
-    ctx.restore();
-
-    // 若翻阅到后续章节预览时，牌匾正下方提供一键【◀ 回当前战线】胶囊签
-    if (activeChapter !== progressCh) {
-      App.UI.drawButton(ctx, W / 2 - 58, 98, 116, 22, '◀ 回当前战线', {
-        r: 11, grad: ['#b45309', '#78350f'], border: '#fde047', fontSize: 10,
-      }, () => {
-        activeChapter = progressCh;
-        selectedOrder = progressOrder;
-      });
-    }
-
-    // ★ 左上角紧凑双排圆章挂件（x 间距 56px，总宽收窄至 x=338，底边收至 y=163）
+    // ★ 左上角/右上角双排圆章挂件：分别贴合左右安全区边界，宽屏自适应展开！
     const curRev = App.State.getRevision ? App.State.getRevision() : -1;
     if (curRev !== redDotRev) {
       redDotRev = curRev;
@@ -626,7 +756,7 @@
     const chestCount = cachedChestCount;
     const ownedBeastCnt = Object.keys(st.ownedBeasts || {}).length;
     const deployableCnt = (App.State.getDeployableGeneralIds ? App.State.getDeployableGeneralIds() : Object.keys(st.ownedGenerals || {})).length;
-    const row1Y = 58, row2Y = 114, stepX = 56, leftX0 = 18;
+    const row1Y = 58, row2Y = 114, stepX = 56, leftX0 = (safe.topLeft != null ? safe.topLeft : safe.left) + 4;
     drawFloatingImageBadge(ctx, 'icon_roster', leftX0, row1Y, '名将营', st.deployIds.length < Math.min(5, deployableCnt), time, () => {
       App.Main.goScene('roster');
     });
@@ -651,56 +781,28 @@
       App.Main.goScene('mail');
     });
 
-    // ★ 左右两侧精致古风翻章侧签
-    drawSideChapterArrow(ctx, -1, 8, 248, activeChapter <= 1, () => {
+    // ★ 左右两侧精致古风翻章侧签（紧贴安全区左右边缘）
+    drawSideChapterArrow(ctx, -1, safe.left - 2, 248, activeChapter <= 1, () => {
       activeChapter = Math.max(1, activeChapter - 1);
       selectedOrder = (activeChapter - 1) * App.Config.STAGES_PER_CHAPTER + 1;
     });
-    drawSideChapterArrow(ctx, 1, W - 34, 248, activeChapter >= App.Config.TOTAL_CHAPTERS, () => {
+    drawSideChapterArrow(ctx, 1, safe.right - 24, 248, activeChapter >= App.Config.TOTAL_CHAPTERS, () => {
       activeChapter = Math.min(App.Config.TOTAL_CHAPTERS, activeChapter + 1);
       selectedOrder = (activeChapter - 1) * App.Config.STAGES_PER_CHAPTER + 1;
     });
 
     const beastUnlocked = (st.lordLevel || 1) >= App.State.BEAST_UNLOCK_LORD_LV;
-    const rx = (col) => W - 58 - col * stepX;
+    const rx = (col) => safe.right - 48 - col * stepX;
 
     drawFeatureBadge(ctx, 'forge', 'icon_forge', leftX0, row2Y, '锻器坊', false, time, 'forge');
-    drawFeatureBadge(ctx, 'camp', 'icon_camp', leftX0 + stepX, row2Y, '演武营', false, time, 'camp');
+    drawFeatureBadge(ctx, 'camp', 'icon_camp', leftX0 + stepX, row2Y, '练兵营', false, time, 'camp');
     drawFeatureBadge(ctx, 'market', 'icon_market', leftX0 + stepX * 2, row2Y, '坊市', false, time, 'market');
-    const maxDeployCap = (App.Config.PARAMS && App.Config.PARAMS.maxDeploy) || 5;
-    drawFloatingImageBadge(
-      ctx,
-      'res_power',
-      leftX0 + stepX * 3,
-      row2Y,
-      '排兵布阵',
-      st.deployIds.length < Math.min(maxDeployCap, deployableCnt),
-      time,
-      () => openDeployModal(),
-      `${st.deployIds.length}/${maxDeployCap}将`,
-      '阵'
-    );
-    drawFeatureBadge(ctx, 'rank', 'icon_rank', leftX0 + stepX * 4, row2Y, '风云榜', false, time, 'rank', '', '榜');
-    const pInfo = App.State.getPatrolInfo ? App.State.getPatrolInfo() : { canClaim: false, freeQuickLeft: 0, mins: 0 };
-    const govReady = !!(pInfo.gov && pInfo.gov.canAutoAssign);
-    const patrolTag = pInfo.mins >= 60 ? `${Math.floor(pInfo.mins / 60)}h待领` : (pInfo.freeQuickLeft > 0 ? '免费巡防' : (govReady ? '可任太守' : ''));
-    drawFloatingImageBadge(
-      ctx,
-      'res_gold',
-      leftX0 + stepX * 5,
-      row2Y,
-      '九州岁贡',
-      pInfo.freeQuickLeft > 0 || pInfo.mins >= 30 || govReady,
-      time,
-      () => { showPatrolModal = true; },
-      patrolTag,
-      '贡'
-    );
 
+    drawFeatureBadge(ctx, 'guild', 'icon_guild', rx(5), row1Y, '联盟', false, time, 'guild', '', '盟');
     drawFloatingImageBadge(
       ctx,
       'icon_beast_dungeon',
-      rx(5),
+      rx(4),
       row1Y,
       '神兽副本',
       beastUnlocked && (st.ropes || 0) > 0,
@@ -708,18 +810,14 @@
       () => App.Main.goScene('beastDungeon'),
       beastUnlocked ? '' : 'Lv.15开'
     );
-    drawFeatureBadge(ctx, 'shop', 'icon_shop', rx(4), row1Y, '铜钱商城', App.State.getShopRefreshSeconds() <= 0, time, 'shop');
-    drawFeatureBadge(ctx, 'ingotShop', 'icon_ingot_shop', rx(3), row1Y, '元宝商店', App.State.getIngotShopRefreshSeconds() <= 0, time, 'ingotShop', '精品', '宝');
-    drawFeatureBadge(ctx, 'wheel', 'icon_wheel', rx(2), row1Y, '天命抽奖', (st.wheelTickets || 0) > 0, time, 'wheel');
-    drawFloatingImageBadge(ctx, 'icon_welfare', rx(1), row1Y, '福利活动', App.State.hasUnclaimedActivity(), time, () => {
+    drawFeatureBadge(ctx, 'shop', 'icon_shop', rx(3), row1Y, '铜钱商城', App.State.getShopRefreshSeconds() <= 0, time, 'shop');
+    drawFeatureBadge(ctx, 'ingotShop', 'icon_ingot_shop', rx(2), row1Y, '元宝商店', App.State.getIngotShopRefreshSeconds() <= 0, time, 'ingotShop', '精品', '宝');
+    drawFeatureBadge(ctx, 'wheel', 'icon_wheel', rx(1), row1Y, '天命抽奖', (st.wheelTickets || 0) > 0, time, 'wheel');
+    drawFloatingImageBadge(ctx, 'icon_welfare', rx(0), row1Y, '福利活动', App.State.hasUnclaimedActivity(), time, () => {
       App.Main.goScene('activity');
     });
-    drawFloatingImageBadge(ctx, 'icon_settings', rx(0), row1Y, '系统设置', false, time, () => {
-      App.Main.goScene('settings');
-    }, '', '设');
 
-    drawFloatingImageBadge(ctx, 'icon_invite', rx(5), row2Y, '邀请好友', false, time, () => App.Main.goScene('invite'), '', '邀');
-    drawFeatureBadge(ctx, 'guild', 'icon_guild', rx(4), row2Y, '联盟', false, time, 'guild', '', '盟');
+    drawFloatingImageBadge(ctx, 'icon_invite', rx(4), row2Y, '邀请好友', false, time, () => App.Main.goScene('invite'), '', '邀');
     drawFeatureBadge(ctx, 'worldBoss', 'icon_worldboss', rx(3), row2Y, '世界BOSS', isWorldBossOpen(), time, 'worldBoss', isWorldBossOpen() ? '进行中' : '', '魔');
     drawFeatureBadge(ctx, 'challenge', 'icon_challenge', rx(2), row2Y, '征战秘境', false, time, 'challenge');
     drawFeatureBadge(
@@ -739,8 +837,8 @@
       selectedOrder = (unlockedInCh[unlockedInCh.length - 1] || chLevels[0]).order;
     }
 
-    const layoutKey = `${activeChapter}|${st.factionId || ''}|${chLevels.length}|${chLevels[0] ? chLevels[0].name : ''}`;
-    const layoutNodes = layoutChapterCities(ctx, chLevels, layoutKey);
+    const layoutKey = `${activeChapter}|${st.factionId || ''}|${chLevels.length}|${chLevels[0] ? chLevels[0].name : ''}|${safe.left}|${safe.right}`;
+    const layoutNodes = layoutChapterCities(ctx, chLevels, layoutKey, safe);
 
     ctx.save();
     for (let i = 0; i < layoutNodes.length - 1; i++) {
@@ -782,7 +880,7 @@
 
     const cardW = selCleared ? 792 : 684;
     const cardH = 70;
-    const cardX = Math.round((W - cardW) / 2);
+    const cardX = Math.round(safe.centerX - cardW / 2);
     const cardY = 456;
 
     const primaryBtnX = selCleared ? (cardX + cardW - 224) : (cardX + cardW - 122);
@@ -820,7 +918,7 @@
     ctx.fillText(gTxt, rwX + 16, cardY + 51);
     const sOff = rwX + 20 + ctx.measureText(gTxt).width + 6;
     App.UI.drawMiniIcon(ctx, 'res_soul', sOff, cardY + 38, 15);
-    ctx.fillStyle = '#7e22ce';
+    ctx.fillStyle = '#b45309';
     ctx.fillText(`+${dispSoul}`, sOff + 16, cardY + 51);
     ctx.restore();
 
@@ -862,6 +960,7 @@
       ? `${App.Config.getBeastDisplayName ? App.Config.getBeastDisplayName(st.activeBeastId, st.ownedBeasts[st.activeBeastId], true) : App.Config.BEASTS[st.activeBeastId].shortName}已上阵`
       : undefined;
     App.UI.drawButton(ctx, deployBtnX, cardY + 9, deployBtnW, 52, '排兵布阵', {
+      guideId: 'deploy',
       r: 9,
       grad: ['#7c2d12', '#451a03'],
       border: '#facc15',
@@ -920,6 +1019,7 @@
       });
     } else {
       App.UI.drawButton(ctx, primaryBtnX, cardY + 9, 112, 52, !selUnlocked ? '未解锁' : (showAdSta ? '补粮草' : '击鼓应战'), {
+        guideId: hasSta ? 'march' : null,
         r: 9,
         icon: !selUnlocked ? 'lock' : undefined,
         grad: showAdSta ? ['#9a4412', '#5c2408'] : ['#b91c1c', '#7f1d1d'],
@@ -951,227 +1051,13 @@
       drawDeployModal(ctx, st);
     }
 
-    if (showPatrolModal) {
-      drawPatrolModal(ctx, st);
-    }
-
     // ★ 扫荡战利品捷报弹窗（支持连续一键再扫荡与连扫5次！）
     if (sweepModal && sweepModal.res) {
       drawSweepModal(ctx, st, sweepModal);
     }
-  }
-
-  function drawPatrolModal(ctx, st) {
-    const W = App.Platform.LOGICAL_W;
-    const H = App.Platform.LOGICAL_H;
-    const p = App.State.getPatrolInfo ? App.State.getPatrolInfo() : {
-      cleared: 0, goldPerHour: 450, soulPerHour: 20, expPerHour: 70,
-      maxHours: 12, minClaimMinutes: 5, mins: 0, hrs: 0, gold: 0, soul: 0, exp: 0, boxes: 0,
-      canClaim: false, freeQuickLeft: 0, quickHours: 2, quickGold: 900, quickSoul: 40, quickExp: 140, adLeft: 4,
-    };
-
-    App.UI.addHit(0, 0, W, H, () => {});
-    ctx.save();
-    ctx.fillStyle = 'rgba(10, 5, 2, 0.75)';
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
-
-    const mw = 684, mh = 438;
-    const mx = Math.round((W - mw) / 2), my = Math.round((H - mh) / 2) + 8;
-    const gov = p.gov || (App.State.getGovernorInfo ? App.State.getGovernorInfo() : { slots: [], openCount: 0, activeCount: 0, idleCount: 0, canAutoAssign: false, totalBonusPct: 0, matBonusPct: 0 });
-
-    App.UI.drawPanel(ctx, mx, my, mw, mh, { r: 16, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2.6 });
-    App.UI.drawPanel(ctx, mx + 8, my + 8, mw - 16, mh - 16, { r: 12, bg: '#faf0d7', border: '#c9a368', lineWidth: 1.2 });
-    App.UI.drawWoodHeader(ctx, mx + 16, my + 12, mw - 32, 38);
-
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 16.5px "PingFang SC", serif';
-    ctx.fillText('九州城池岁贡 · 离线军饷 & 六督府太守委任', W / 2 - 48, my + 31);
-    ctx.restore();
-
-    const staSubCnt = (App.API && App.API.getSubscribeQuota) ? App.API.getSubscribeQuota('stamina') : 0;
-    App.UI.drawButton(ctx, mx + mw - 136, my + 17, 112, 28, staSubCnt > 0 ? `已订满体(${staSubCnt})` : '满体微信提醒', {
-      r: 7, grad: staSubCnt > 0 ? ['#15803d', '#166534'] : ['#0369a1', '#0c4a6e'], border: '#fde68a', fontSize: 10.5,
-    }, () => {
-      if (App.API && App.API.subscribeNotice) App.API.subscribeNotice('stamina');
-    });
-
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#5c2c16';
-    ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
-    const govExtraTxt = gov.totalBonusPct > 0 ? `  ·  ★太守加成 +${gov.totalBonusPct}% 岁贡 / +${gov.matBonusPct}% 灵材掉率` : '';
-    ctx.fillText(`已收复关隘 ${p.cleared} 座  ·  +${p.goldPerHour} 铜钱/时  ·  +${p.soulPerHour} 将魂/时  ·  +${p.expPerHour} 经验/时${govExtraTxt}`, W / 2, my + 67, mw - 44);
-
-    // 累计时长进度条
-    const pct = Math.min(1, p.hrs / Math.max(1, p.maxHours));
-    ctx.fillStyle = 'rgba(69, 26, 3, 0.86)';
-    App.UI.roundRect(ctx, mx + 24, my + 75, mw - 48, 16, 8);
-    ctx.fill();
-    if (pct > 0) {
-      const pg = ctx.createLinearGradient(mx + 24, my + 75, mx + 24 + (mw - 48) * pct, my + 75);
-      pg.addColorStop(0, '#b45309');
-      pg.addColorStop(1, '#f59e0b');
-      ctx.fillStyle = pg;
-      App.UI.roundRect(ctx, mx + 24, my + 75, Math.max(16, Math.round((mw - 48) * pct)), 16, 8);
-      ctx.fill();
+    if (!showProfile && !sweepModal && sel.order === 1) {
+      App.Guide.drawMap(ctx, time, showDeployModal, staCost);
     }
-    ctx.fillStyle = '#fffbeb';
-    ctx.font = 'bold 10px "PingFang SC", sans-serif';
-    const timeStr = p.mins >= 60 ? `${Math.floor(p.mins / 60)}小时${p.mins % 60}分` : `${p.mins}分钟`;
-    ctx.fillText(`已积蓄 ${timeStr}（上限 ${p.maxHours} 小时，满 ${p.minClaimMinutes} 分钟可领）`, W / 2, my + 87);
-    ctx.restore();
-
-    const cards = [
-      { icon: 'res_gold', title: `铜钱 +${p.gold}`, sub: `快速+${p.quickGold}`, border: '#c26a1b', col: '#7c2d12' },
-      { icon: 'res_soul', title: `将魂 +${p.soul}`, sub: `快速+${p.quickSoul}`, border: '#9a5b25', col: '#581c87' },
-      { icon: 'res_stage', title: `经验 +${p.exp}`, sub: p.boxes > 0 ? `附赠宝箱×${p.boxes}` : '每满3h掉宝箱', border: '#9a5b25', col: '#451a03' },
-    ];
-    cards.forEach((c, idx) => {
-      const cw = 204, ch = 64, cx = mx + 24 + idx * 216, cy = my + 98;
-      App.UI.drawPanel(ctx, cx, cy, cw, ch, { r: 9, bg: '#efe1be', border: c.border, lineWidth: 1.4 });
-      App.UI.drawMiniIcon(ctx, c.icon, cx + 12, cy + 13, 38);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.fillStyle = c.col;
-      ctx.font = 'bold 13px "PingFang SC", sans-serif';
-      ctx.fillText(c.title, cx + 58, cy + 29);
-      ctx.fillStyle = '#78350f';
-      ctx.font = '10.5px "PingFang SC", sans-serif';
-      ctx.fillText(c.sub, cx + 58, cy + 49);
-      ctx.restore();
-    });
-
-    // 九州六督府 · 闲置名将太守委任栏
-    const gx = mx + 20, gy = my + 170, gw = mw - 40, gh = 200;
-    App.UI.drawPanel(ctx, gx, gy, gw, gh, { r: 10, bg: '#ead7b0', border: '#9a5b25', lineWidth: 1.5 });
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#451a03';
-    ctx.font = 'bold 12.5px "PingFang SC", serif';
-    ctx.fillText(`九州六督府 · 闲置名将太守委任（已驻 ${gov.activeCount}/${gov.openCount} 府 · 闲置可派 ${gov.idleCount} 将）`, gx + 12, gy + 22);
-    ctx.fillStyle = '#78350f';
-    ctx.font = '10.5px "PingFang SC", sans-serif';
-    ctx.fillText('未上阵名将入驻督府可大幅提高岁贡铜钱将魂，每入驻 1 府额外提升主线与扫荡法宝灵材掉率 +1.5%！', gx + 12, gy + 40, gw - 166);
-    ctx.restore();
-
-    App.UI.drawButton(ctx, gx + gw - 148, gy + 10, 136, 28, '⚡ 一键委任最优良将', {
-      r: 7, grad: ['#c86d19', '#85420e'], border: '#fef08a', fontSize: 10.5,
-      disabled: App.State.isBusy() || (gov.idleCount <= 0 && gov.activeCount >= gov.openCount),
-    }, () => {
-      App.State.assignGovernor(1, null, true);
-    });
-
-    const pickBestIdleForSlot = () => {
-      const depSet = new Set(st.deployIds || []);
-      const usedSet = new Set((gov.slots || []).map((s) => s.generalId).filter(Boolean));
-      const cands = Object.keys(st.ownedGenerals || {}).filter((id) => !depSet.has(id) && !usedSet.has(id) && App.Config.GENERALS[id]);
-      if (!cands.length) return null;
-      cands.sort((a, b) => (App.State.getGovernorRateFor(b) - App.State.getGovernorRateFor(a)));
-      return cands[0];
-    };
-
-    (gov.slots || []).forEach((sl, idx) => {
-      const sw = 100, sh = 140;
-      const sx = gx + 10 + idx * 105;
-      const sy = gy + 49;
-      const gCfg = sl.generalId ? App.Config.GENERALS[sl.generalId] : null;
-      App.UI.drawPanel(ctx, sx, sy, sw, sh, {
-        r: 8,
-        bg: !sl.unlocked ? 'rgba(120, 113, 108, 0.22)' : (gCfg ? '#2f170b' : '#f7ebd2'),
-        border: !sl.unlocked ? '#a8a29e' : (gCfg ? '#d97706' : '#b45309'),
-        lineWidth: gCfg ? 1.8 : 1.2,
-      });
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = !sl.unlocked ? '#78716c' : (gCfg ? '#fde68a' : '#78350f');
-      ctx.font = 'bold 10px "PingFang SC", sans-serif';
-      ctx.fillText(sl.name, sx + sw / 2, sy + 16, sw - 8);
-
-      if (!sl.unlocked) {
-        ctx.fillStyle = '#78716c';
-        ctx.font = 'bold 18px sans-serif';
-        ctx.fillText('🔒', sx + sw / 2, sy + 64);
-        ctx.font = '10px "PingFang SC", sans-serif';
-        ctx.fillText(`破第${sl.unlockOrder}关开启`, sx + sw / 2, sy + 96);
-      } else if (gCfg) {
-        App.Portraits.drawGeneralPortrait(ctx, sl.generalId, sx + 23, sy + 24, 54, { radius: 8, lineWidth: 1.5 });
-        ctx.fillStyle = '#fef08a';
-        ctx.font = 'bold 11px "PingFang SC", sans-serif';
-        ctx.fillText(gCfg.name, sx + sw / 2, sy + 94, sw - 8);
-        ctx.fillStyle = '#4ade80';
-        ctx.font = 'bold 10px "PingFang SC", sans-serif';
-        ctx.fillText(`岁贡+${Math.round((sl.rate || 0) * 100)}%`, sx + sw / 2, sy + 111);
-        ctx.fillStyle = '#fca5a5';
-        ctx.font = '9.5px "PingFang SC", sans-serif';
-        ctx.fillText('点击卸任', sx + sw / 2, sy + 129);
-      } else {
-        ctx.fillStyle = '#b45309';
-        ctx.font = 'bold 24px sans-serif';
-        ctx.fillText('＋', sx + sw / 2, sy + 64);
-        ctx.fillStyle = '#78350f';
-        ctx.font = '10px "PingFang SC", sans-serif';
-        ctx.fillText(gov.idleCount > 0 ? '点击派将入驻' : '暂无闲置武将', sx + sw / 2, sy + 100, sw - 8);
-      }
-      ctx.restore();
-
-      if (sl.unlocked) {
-        App.UI.addHit(sx, sy, sw, sh, () => {
-          if (sl.generalId) {
-            App.State.assignGovernor(sl.slot, null, false);
-          } else {
-            const bestGid = pickBestIdleForSlot();
-            if (!bestGid) {
-              App.UI.showToast('当前没有未上阵的闲置名将可供委任，快去攻城招降吧！', '#fbbf24');
-              return;
-            }
-            App.State.assignGovernor(sl.slot, bestGid, false);
-          }
-        });
-      }
-    });
-
-    App.UI.drawButton(ctx, mx + 24, my + mh - 58, 198, 44, p.canClaim ? '征收当前岁贡' : `满${p.minClaimMinutes}分钟可领`, {
-      r: 10,
-      icon: p.canClaim ? 'tribute' : undefined,
-      grad: p.canClaim ? ['#b91c1c', '#7f1d1d'] : ['#78716c', '#57534e'],
-      border: '#fde68a',
-      fontSize: 13,
-      disabled: !p.canClaim,
-    }, () => App.State.claimPatrol(false, false));
-
-    const patrolAdsOn = !!(App.Config && App.Config.isAdEnabled && App.Config.isAdEnabled());
-    if (p.freeQuickLeft > 0) {
-      App.UI.drawButton(ctx, mx + 232, my + mh - 58, 256, 44, `免费快速巡防 ${p.quickHours}h`, {
-        r: 10,
-        icon: 'sweep',
-        grad: ['#c86d19', '#85420e'],
-        border: '#fde68a',
-        fontSize: 12.5,
-        subText: `立得 +${p.quickGold}铜钱 +宝箱×1`,
-      }, () => App.State.claimPatrol(true, false));
-    } else if (patrolAdsOn) {
-      App.UI.drawAdButton(ctx, mx + 232, my + mh - 58, 256, 44, p.adLeft > 0 ? `快速巡防${p.quickHours}h (+${p.quickGold}钱)` : '今日巡防已满', {
-        r: 10, fontSize: 11.5, disabled: p.adLeft <= 0,
-      }, () => {
-        App.Platform.showRewardedAd('stamina', `观看激励视频，立即征收 ${p.quickHours} 小时九州岁贡与关卡宝箱！`, () => {
-          App.State.claimPatrol(true, true);
-        });
-      });
-    } else {
-      App.UI.drawButton(ctx, mx + 232, my + mh - 58, 256, 44, '今日快速巡防已用', {
-        r: 10, grad: ['#78716c', '#57534e'], border: '#a8a29e', fontSize: 12.5,
-        subText: '明日零点自动重置免费次数', disabled: true,
-      });
-    }
-
-    App.UI.drawButton(ctx, mx + 498, my + mh - 58, 162, 44, '返回地图', {
-      r: 10, grad: ['#6b3417', '#431d0b'], border: '#d4a34b', fontSize: 13,
-    }, () => { showPatrolModal = false; });
   }
 
   function drawDeployModal(ctx, st) {
@@ -1181,11 +1067,12 @@
     const deployIds = (st.deployIds || []).slice(0, maxDep);
     const heroPower = App.State.getDeployHeroPower ? App.State.getDeployHeroPower() : App.State.getTeamPower();
 
-    // 仅遮罩顶部状态栏下方区域，让顶部「破 X 城」右侧的「出战战力」胶囊全程可见并随布阵实时跳动！
-    App.UI.addHit(0, 56, W, H - 56, () => {});
+    // 全屏遮罩顶部状态栏下方区域（铺满整个物理视口，彻底消除左右半截透明黑边！）
+    const dvp = App.Platform.getViewport ? App.Platform.getViewport() : { left: 0, top: 0, width: W, height: H, bottom: H };
+    App.UI.addHit(dvp.left, 54, dvp.width, dvp.bottom - 54, () => {});
     ctx.save();
     ctx.fillStyle = 'rgba(10, 5, 2, 0.72)';
-    ctx.fillRect(0, 56, W, H - 56);
+    ctx.fillRect(dvp.left - 1, 54, dvp.width + 2, dvp.bottom - 54 + 2);
     ctx.restore();
 
     const mx = 26, my = 58, mw = W - 52, mh = 472;
@@ -1217,9 +1104,9 @@
     ctx.fillText(`${facBondStr} | ${fsBondStr} | ${heroBondStr}`, mx + 188, my + 36, 306);
     ctx.restore();
 
-    // 羁绊说明图谱与奇兵计略卡快捷入口
-    App.UI.drawButton(ctx, mx + mw - 422, my + 13, 108, 30, '📜 羁绊与计略谱', {
-      r: 7, grad: ['#7e22ce', '#4c1d95'], border: '#e9d5ff', fontSize: 10.5,
+    // 羁绊图谱快捷入口
+    App.UI.drawButton(ctx, mx + mw - 422, my + 13, 108, 30, '📜 羁绊图谱', {
+      r: 7, grad: ['#b45309', '#78350f'], border: '#fde68a', fontSize: 10.5,
     }, () => {
       showDeployModal = false;
       App.Main.goScene('bond');
@@ -1250,6 +1137,7 @@
     });
 
     App.UI.drawButton(ctx, mx + mw - 90, my + 13, 72, 30, '✕ 完成', {
+      guideId: 'ready',
       r: 7, grad: ['#dc2626', '#991b1b'], border: '#fef08a', fontSize: 11.5,
     }, () => {
       showDeployModal = false;
@@ -1258,7 +1146,7 @@
 
     // 2. 上半区：5 个出战将领槽位 + 1 个随军神兽槽
     const slotLabels = ['先锋主将', '次锋猛将', '中军统帅', '左翼奇兵', '后军压阵'];
-    const rarityColors = { SSS: '#f43f5e', SS: '#facc15', S: '#c084fc', A: '#38bdf8', B: '#4ade80' };
+    const rarityColors = { SSS: '#f43f5e', SS: '#facc15', S: '#d4a34b', A: '#38bdf8', B: '#4ade80' };
     const slotStartX = mx + 12;
     const slotY = my + 55;
     const slotW = 139;
@@ -1585,7 +1473,7 @@
 
     ctx.save();
     ctx.fillStyle = 'rgba(10, 5, 2, 0.76)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     ctx.restore();
 
     const mw = 540, mh = 290;
@@ -1614,7 +1502,7 @@
     const cards = [
       { kind: 'item', key: 'exp_scroll', title: `经验 +${r.expGain}`, sub: `主公 Lv.${st.lordLevel}`, border: '#38bdf8', col: '#bae6fd' },
       { kind: 'mini', key: 'res_gold', title: `铜钱 +${r.goldGain}`, sub: '军饷入账', border: '#facc15', col: '#fde047' },
-      { kind: 'mini', key: 'res_soul', title: `将魂 +${r.soulGain}`, sub: '缚兽索+1', border: '#c084fc', col: '#f5d0fe' },
+      { kind: 'mini', key: 'res_soul', title: `将魂 +${r.soulGain}`, sub: '缚兽索+1', border: '#d4a34b', col: '#fde68a' },
     ];
     if (eqTpl) {
       cards.push({

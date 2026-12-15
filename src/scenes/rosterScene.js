@@ -114,10 +114,12 @@
   function render(ctx, time) {
     const W = App.Platform.LOGICAL_W;
     const H = App.Platform.LOGICAL_H;
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : { panelLeft: 14, panelRight: W - 14, panelW: W - 28, centerX: W / 2 };
+    const PX = safe.panelLeft, PR = safe.panelRight, PW = safe.panelW;
     const st = App.State.get();
 
     ctx.fillStyle = '#d9c08c';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
     const coreIds = App.Config.CORE_GENERAL_IDS || App.Config.GENERAL_IDS;
@@ -167,16 +169,19 @@
     else if (sorted.length && sorted.indexOf(selectedGid) < 0) selectedGid = sorted[0];
     if (!selectedGid || !App.Config.GENERALS[selectedGid]) selectedGid = coreIds[0] || fullIds[0];
 
-    // 左侧：名将分页列表（全量收录 800 位独立立绘名将与守将！支持阵营筛选 + 搜将）
-    App.UI.drawPanel(ctx, 14, 58, 220, 474, { r: 12, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
+    // 左侧：名将分页列表（紧贴安全区左侧，1:1 真响应式）
+    const leftX = PX;
+    const leftW = 228;
+    const leftCX = leftX + leftW / 2;
+    App.UI.drawPanel(ctx, leftX, 58, leftW, 474, { r: 12, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
     ctx.save();
     ctx.fillStyle = '#451a03';
     ctx.font = 'bold 11px "PingFang SC", sans-serif';
     ctx.textAlign = 'left';
     const totalOwnedCnt = Object.keys(st.ownedGenerals || {}).length + Object.keys(hostedMap).length;
-    ctx.fillText(`聚义 ${totalOwnedCnt}/${fullIds.length}将 · 阵${st.deployIds.length}/5`, 22, 79);
+    ctx.fillText(`聚义 ${totalOwnedCnt}/${fullIds.length}将 · 阵${st.deployIds.length}/5`, leftX + 8, 79);
     ctx.restore();
-    App.UI.drawButton(ctx, 174, 64, 52, 20, showAll800 ? '全图鉴' : '仅核心', {
+    App.UI.drawButton(ctx, leftX + leftW - 60, 64, 52, 20, showAll800 ? '全图鉴' : '仅核心', {
       r: 5, bg: showAll800 ? '#15803d' : '#78350f', border: '#fef08a', fontSize: 9.5,
     }, () => { showAll800 = !showAll800; listPage = 0; });
 
@@ -189,7 +194,7 @@
       { id: 'qun', t: '群' },
     ].forEach((fc, fi) => {
       const on = rosterFaction === fc.id;
-      App.UI.drawButton(ctx, 20 + fi * 30, 88, 28, 19, fc.t, {
+      App.UI.drawButton(ctx, leftX + 6 + fi * 31, 88, 29, 19, fc.t, {
         r: 5,
         bg: on ? '#9a3412' : '#d6be8f',
         border: on ? '#fde047' : '#854d0e',
@@ -197,7 +202,7 @@
         fontSize: 9.5,
       }, () => { rosterFaction = fc.id; listPage = 0; });
     });
-    App.UI.drawButton(ctx, 172, 88, 54, 19, rosterKeyword ? '✕清除' : '搜名将', {
+    App.UI.drawButton(ctx, leftX + leftW - 62, 88, 54, 19, rosterKeyword ? '✕清除' : '搜名将', {
       r: 5,
       bg: rosterKeyword ? '#dc2626' : '#0369a1',
       border: '#fef08a',
@@ -224,9 +229,9 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = '#78350f';
       ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
-      ctx.fillText('未找到匹配名将', 124, 268);
+      ctx.fillText('未找到匹配名将', leftCX, 268);
       ctx.font = '10px "PingFang SC", sans-serif';
-      ctx.fillText('点击右上【✕清除】或切换阵营', 124, 290);
+      ctx.fillText('点击右上【✕清除】或切换阵营', leftCX, 290);
       ctx.restore();
     }
 
@@ -241,7 +246,7 @@
       const isSel = gid === selectedGid;
       const y = 113 + idx * 45;
 
-      App.UI.drawButton(ctx, 22, y, 204, 36, '', {
+      App.UI.drawButton(ctx, leftX + 8, y, leftW - 16, 36, '', {
         r: 16,
         bg: isSel ? '#9a3412' : (deployed ? '#854d0e' : (rented ? '#0f766e' : (owned ? '#c27c44' : (hosted ? '#78350f' : '#a8a29e')))),
         border: isSel ? '#fde047' : (deployed ? '#4ade80' : (rented ? '#5eead4' : '#5c2c16')),
@@ -254,14 +259,14 @@
 
       const tMeta = App.Config.getGeneralTroopMeta ? App.Config.getGeneralTroopMeta(gid) : { short: '兵', name: '步兵', color: '#fde047', bg: '#78350f' };
       ctx.save();
-      const facCol = g.faction === 'wei' ? '#2563eb' : (g.faction === 'shu' ? '#16a34a' : (g.faction === 'wu' ? '#dc2626' : '#7e22ce'));
+      const facCol = g.faction === 'wei' ? '#2563eb' : (g.faction === 'shu' ? '#16a34a' : (g.faction === 'wu' ? '#dc2626' : '#b45309'));
       const facTxt = g.faction === 'wei' ? '魏' : (g.faction === 'shu' ? '蜀' : (g.faction === 'wu' ? '吴' : '群'));
       ctx.fillStyle = facCol;
-      ctx.beginPath(); ctx.arc(38, y + 18, 11.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(leftX + 24, y + 18, 11.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 11px "PingFang SC", serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(facTxt, 38, y + 18);
+      ctx.fillText(facTxt, leftX + 24, y + 18);
 
       ctx.textAlign = 'left';
       ctx.fillStyle = isSel ? '#fef08a' : '#fffbeb';
@@ -269,24 +274,24 @@
       const leftLabel = owned
         ? `Lv.${owned.lv} ${ascTag}${g.name}`
         : (rented ? `[佣]Lv.${rented.lv} ${ascTag}${g.name}` : (hosted ? `[托管]Lv.${hosted.lv} ${g.name}` : `未降·${g.name}`));
-      ctx.fillText(leftLabel, 54, y + 18, 98);
+      ctx.fillText(leftLabel, leftX + 40, y + 18, 104);
 
       ctx.textAlign = 'right';
       ctx.font = 'bold 10px "PingFang SC", sans-serif';
       if (owned || rented) {
         ctx.fillStyle = deployed ? '#86efac' : (rented ? '#99f6e4' : '#e2e8f0');
-        ctx.fillText(`${deployed ? '★出战·' : ''}${tMeta.short} ${App.State.getGeneralPower(gid)}`, 218, y + 18);
+        ctx.fillText(`${deployed ? '★出战·' : ''}${tMeta.short} ${App.State.getGeneralPower(gid)}`, leftX + leftW - 14, y + 18);
       } else if (hosted) {
         ctx.fillStyle = '#fde68a';
-        ctx.fillText('佣馆出租中', 218, y + 18);
+        ctx.fillText('佣馆出租中', leftX + leftW - 14, y + 18);
       } else {
         ctx.fillStyle = '#e5e7eb';
-        ctx.fillText(`${tMeta.short}·${g.rarity}`, 218, y + 18);
+        ctx.fillText(`${tMeta.short}·${g.rarity}`, leftX + leftW - 14, y + 18);
       }
       ctx.restore();
     });
 
-    App.UI.drawButton(ctx, 20, 488, 56, 30, '◀ 上页', {
+    App.UI.drawButton(ctx, leftX + 6, 488, 56, 30, '◀ 上页', {
       r: 7, bg: '#5c2c16', border: '#d4a34b', fontSize: 10.5, disabled: listPage <= 0,
     }, () => { listPage = Math.max(0, listPage - 1); });
     ctx.save();
@@ -294,13 +299,19 @@
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#451a03';
     ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
-    ctx.fillText(`${listPage + 1} / ${maxPage + 1}`, 124, 503);
+    ctx.fillText(`${listPage + 1} / ${maxPage + 1}`, leftCX, 503);
     ctx.restore();
-    App.UI.drawButton(ctx, 172, 488, 56, 30, '下页 ▶', {
+    App.UI.drawButton(ctx, leftX + leftW - 62, 488, 56, 30, '下页 ▶', {
       r: 7, bg: '#5c2c16', border: '#d4a34b', fontSize: 10.5, disabled: listPage >= maxPage,
     }, () => { listPage = Math.min(maxPage, listPage + 1); });
 
-    // 右侧：英雄详情 + 单人英雄战力 + 【仙魔飞升 / 挂牌出租 / 流放武将】 + 6格穿戴装备
+    // 右侧：英雄详情面板（铺满至安全区右缘，1:1 不变形）
+    const detailX = leftX + leftW + 8;
+    const detailW = PR - detailX;
+    const portX = detailX + 12;
+    const portCX = portX + 46;
+    const subX = portX + 102;
+    const subW = PR - 12 - subX;
     const g = App.Config.GENERALS[selectedGid];
     const owned = st.ownedGenerals[selectedGid];
     const rented = !owned && App.State.getActiveRented ? App.State.getActiveRented(selectedGid) : null;
@@ -318,11 +329,11 @@
     const activeSetVfx = equipSetVfx || (effAscInfo ? effAscInfo.auraVfx : null);
     const activeWeaponVfx = App.Config.resolveWeaponVfx ? App.Config.resolveWeaponVfx(eqMap.weapon) : null;
 
-    App.UI.drawPanel(ctx, 242, 58, W - 256, 474, { r: 12, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
+    App.UI.drawPanel(ctx, detailX, 58, detailW, 474, { r: 12, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
     if (activeSetVfx && App.Sprites.drawUiSetAura) {
-      App.Sprites.drawUiSetAura(ctx, 300, 120, 52, activeSetVfx, time);
+      App.Sprites.drawUiSetAura(ctx, portCX, 120, 52, activeSetVfx, time);
     }
-    App.Portraits.drawGeneralPortrait(ctx, selectedGid, 254, 74, 92, {
+    App.Portraits.drawGeneralPortrait(ctx, selectedGid, portX, 74, 92, {
       radius: 10,
       lineWidth: activeSetVfx && activeSetVfx.vfxTier >= 2 ? 2.8 : 2.2,
       border: activeSetVfx ? activeSetVfx.auraColor : undefined,
@@ -330,7 +341,7 @@
     });
 
     ctx.save();
-    App.UI.roundRect(ctx, 258, 147, 84, 17, 5);
+    App.UI.roundRect(ctx, portX + 4, 147, 84, 17, 5);
     ctx.fillStyle = 'rgba(20, 10, 5, 0.86)';
     ctx.fill();
     ctx.strokeStyle = selTroopMeta.color;
@@ -339,26 +350,29 @@
     ctx.fillStyle = selTroopMeta.color;
     ctx.font = 'bold 9.5px "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`统兵·${selTroopMeta.name}`, 300, 159);
+    ctx.fillText(`统兵·${selTroopMeta.name}`, portCX, 159);
 
     const selRarLabel = App.Config.getRarityLabel
       ? App.Config.getRarityLabel(selectedGid, owned || rented || hosted)
       : g.rarity;
-    ctx.fillStyle = effAscInfo ? (effAscInfo.path === 'xian' ? '#0c4a6e' : '#581c87') : '#451a03';
+    ctx.fillStyle = effAscInfo ? (effAscInfo.path === 'xian' ? '#0c4a6e' : '#7c2d12') : '#451a03';
     ctx.font = 'bold 13.5px "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`[${selRarLabel}] ${g.name}`, 300, 180, 98);
-    ctx.fillStyle = effAscInfo ? (effAscInfo.path === 'xian' ? '#0369a1' : '#9333ea') : '#b91c1c';
+    ctx.fillText(`[${selRarLabel}] ${g.name}`, portCX, 180, 98);
+    ctx.fillStyle = effAscInfo ? (effAscInfo.path === 'xian' ? '#0369a1' : '#c27820') : '#b91c1c';
     ctx.font = 'bold 11px "PingFang SC", sans-serif';
-    ctx.fillText(effAscInfo ? `✦${effAscInfo.title}·战${stats.power}` : `英雄战力 ${stats.power}`, 300, 196, 98);
+    ctx.fillText(effAscInfo ? `✦${effAscInfo.title}·战${stats.power}` : `英雄战力 ${stats.power}`, portCX, 196, 98);
     ctx.restore();
 
     const lordCapLv = App.State.getGeneralMaxLv ? App.State.getGeneralMaxLv() : 12;
     const absMaxLv = (App.Config.PARAMS && App.Config.PARAMS.generalMaxLevel) || 150;
     const ascReqLv = (App.Config.ASCENSION && App.Config.ASCENSION.reqLevel) || absMaxLv;
     if (owned) {
+      const btnH = 26;
+      const btnStep = 34;
+      const btnY0 = 204;
       const deployed = st.deployIds.includes(selectedGid);
-      App.UI.drawButton(ctx, 254, 203, 92, 23, deployed ? '撤下阵位' : '编入出战', {
+      App.UI.drawButton(ctx, portX, btnY0, 92, btnH, deployed ? '撤下阵位' : '编入出战', {
         r: 6, grad: deployed ? ['#57534e', '#44403c'] : ['#16a34a', '#15803d'], border: '#fef08a', fontSize: 10.5,
       }, () => {
         App.State.toggleDeploy(selectedGid);
@@ -367,48 +381,45 @@
       const atAbsMax = owned.lv >= absMaxLv;
       const atLordCap = owned.lv >= lordCapLv;
       const gCost = App.State.getCost('generalUp', owned.lv);
-      App.UI.drawButton(ctx, 254, 229, 92, 23, atAbsMax ? `已满${absMaxLv}级` : (atLordCap ? `上限Lv.${lordCapLv}` : `升级(${gCost})`), {
+      App.UI.drawButton(ctx, portX, btnY0 + btnStep, 92, btnH, atAbsMax ? `已满${absMaxLv}级` : (atLordCap ? `上限Lv.${lordCapLv}` : `升级(${gCost})`), {
         r: 6, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 10, disabled: atLordCap,
       }, () => {
         App.State.upgradeGeneral(selectedGid, 1);
       });
 
-      App.UI.drawButton(ctx, 254, 255, 92, 23, atAbsMax ? '满级可封神' : (atLordCap ? '升主公破限' : '⚡ 连升 10 级'), {
+      App.UI.drawButton(ctx, portX, btnY0 + btnStep * 2, 92, btnH, atAbsMax ? '满级可封神' : (atLordCap ? '升主公破限' : '⚡ 连升 10 级'), {
         r: 6, grad: ['#ea580c', '#9a3412'], border: '#fef08a', fontSize: 10, disabled: atLordCap,
       }, () => {
         App.State.upgradeGeneral(selectedGid, 10);
       });
 
       const sCost = App.State.getCost('generalStar', owned.star);
-      App.UI.drawButton(ctx, 254, 281, 92, 23, owned.star >= 5 ? '已满星(5★)' : `升星(${sCost}魂)`, {
-        r: 6, grad: ['#7e22ce', '#581c87'], border: '#e9d5ff', fontSize: 10, disabled: owned.star >= 5,
+      App.UI.drawButton(ctx, portX, btnY0 + btnStep * 3, 92, btnH, owned.star >= 5 ? '已满星(5★)' : `升星(${sCost}魂)`, {
+        r: 6, grad: ['#b45309', '#78350f'], border: '#fde68a', fontSize: 10, disabled: owned.star >= 5,
       }, () => {
         App.State.starUpGeneral(selectedGid);
       });
 
-      // ★ 150级【神魔飞升】按钮（未满150级也可点击查看渡劫条件与直达成神/成魔副本！）
       const ascBtnLabel = owned.ascend === 'xian'
         ? `✦ 神·${owned.ascendTier || 1}重突破`
         : (owned.ascend === 'mo' ? `🔥 魔·${owned.ascendTier || 1}重突破` : '✦ 神魔飞升');
       const ascGrad = owned.ascend === 'xian'
         ? ['#0284c7', '#0c4a6e']
-        : (owned.ascend === 'mo' ? ['#a21caf', '#581c87'] : (owned.lv >= ascReqLv ? ['#0891b2', '#6d28d9'] : ['#475569', '#334155']));
-      App.UI.drawButton(ctx, 254, 307, 92, 24, ascBtnLabel, {
+        : (owned.ascend === 'mo' ? ['#9a3412', '#5c1d0c'] : (owned.lv >= ascReqLv ? ['#0f766e', '#115e59'] : ['#475569', '#334155']));
+      App.UI.drawButton(ctx, portX, btnY0 + btnStep * 4, 92, btnH, ascBtnLabel, {
         r: 6, grad: ascGrad, border: owned.lv >= ascReqLv ? '#67e8f9' : '#cbd5e1', fontSize: 10,
       }, () => {
         showAscendModal = true;
       });
 
-      // ★ 【挂牌出租】快捷跳转聚贤佣馆
-      App.UI.drawButton(ctx, 254, 334, 92, 23, '挂牌出租', {
+      App.UI.drawButton(ctx, portX, btnY0 + btnStep * 5, 92, btnH, '挂牌出租', {
         r: 6, grad: ['#0f766e', '#115e59'], border: '#99f6e4', fontSize: 10,
       }, () => {
         App.Main.goScene('hire', { publishGid: selectedGid });
       });
 
-      // ★ 【流放武将】按钮（点击一次确认，再点流放返还将魂与铜钱，装备自动归库！）
       const isConfirm = confirmExileGid === selectedGid;
-      App.UI.drawButton(ctx, 254, 360, 92, 23, isConfirm ? '确认流放?' : '流放武将', {
+      App.UI.drawButton(ctx, portX, btnY0 + btnStep * 6, 92, btnH, isConfirm ? '确认流放?' : '流放武将', {
         r: 6, grad: isConfirm ? ['#dc2626', '#7f1d1d'] : ['#78350f', '#451a03'],
         border: isConfirm ? '#fef08a' : '#fca5a5',
         fontSize: 10,
@@ -423,10 +434,10 @@
       });
     } else if (rented) {
       const deployed = st.deployIds.includes(selectedGid);
-      App.UI.drawButton(ctx, 254, 206, 92, 26, deployed ? '撤下阵位' : '编入出战', {
+      App.UI.drawButton(ctx, portX, 206, 92, 26, deployed ? '撤下阵位' : '编入出战', {
         r: 7, grad: deployed ? ['#57534e', '#44403c'] : ['#16a34a', '#15803d'], border: '#fef08a', fontSize: 11,
       }, () => App.State.toggleDeploy(selectedGid));
-      App.UI.drawButton(ctx, 254, 238, 92, 26, '去佣馆续租', {
+      App.UI.drawButton(ctx, portX, 238, 92, 26, '去佣馆续租', {
         r: 7, grad: ['#0f766e', '#115e59'], border: '#99f6e4', fontSize: 10.5,
       }, () => App.Main.goScene('hire', { tab: 'rented' }));
       ctx.save();
@@ -434,59 +445,61 @@
       ctx.fillStyle = '#0f766e';
       ctx.font = 'bold 10px "PingFang SC", sans-serif';
       const remMins = Math.max(1, Math.ceil(((rented.expireAt || 0) - App.API.now()) / 60000));
-      ctx.fillText(`租用助战中`, 300, 282);
-      ctx.fillText(remMins >= 60 ? `剩余${Math.floor(remMins / 60)}h${remMins % 60}m` : `剩余${remMins}分钟`, 300, 297);
+      ctx.fillText(`租用助战中`, portCX, 282);
+      ctx.fillText(remMins >= 60 ? `剩余${Math.floor(remMins / 60)}h${remMins % 60}m` : `剩余${remMins}分钟`, portCX, 297);
       ctx.restore();
     } else if (hosted) {
-      App.UI.drawButton(ctx, 254, 210, 92, 28, '去佣馆管理', {
+      App.UI.drawButton(ctx, portX, 210, 92, 28, '去佣馆管理', {
         r: 7, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 11,
       }, () => App.Main.goScene('hire', { tab: 'mine' }));
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#92400e';
       ctx.font = 'bold 10px "PingFang SC", sans-serif';
-      ctx.fillText('正在聚贤佣馆', 300, 258);
-      ctx.fillText('托管出租中', 300, 273);
+      ctx.fillText('正在聚贤佣馆', portCX, 258);
+      ctx.fillText('托管出租中', portCX, 273);
       ctx.restore();
     }
 
-    // 英雄属性与专属技能栏 + 右上角 ✕ 关闭圆章按钮
-    App.UI.drawPanel(ctx, 356, 68, 536, 82, { r: 8, bg: '#7c5c3e', border: '#4a2c16', lineWidth: 1.5 });
-    App.UI.drawCloseButton(ctx, W - 56, 70, 32, () => App.Main.goScene('map'));
+    // 英雄属性与专属技能栏（与下方装备栏同宽对齐）
+    const statBoxW = subW;
+    App.UI.drawPanel(ctx, subX, 68, statBoxW, 82, { r: 8, bg: '#7c5c3e', border: '#4a2c16', lineWidth: 1.5 });
     ctx.save();
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fef08a';
     ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
-    ctx.fillText(`${g.title} · 【${selTroopMeta.name}】  绝技【${g.skillName}】：${g.skillDesc}`, 368, 86, 514);
+    ctx.fillText(`${g.title} · 【${selTroopMeta.name}】  绝技【${g.skillName}】：${g.skillDesc}`, subX + 12, 86, statBoxW - 22);
 
+    const statColW = Math.floor((statBoxW - 24) / 3);
+    const pillInnerW = Math.min(148, statColW - 44);
     const drawStatPill = (label, baseVal, bonusVal, x, y) => {
       ctx.fillStyle = '#fde68a'; ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
       ctx.fillText(label, x, y);
       ctx.fillStyle = '#3b2614';
-      App.UI.roundRect(ctx, x + 34, y - 12, 118, 17, 5);
+      App.UI.roundRect(ctx, x + 34, y - 12, pillInnerW, 17, 5);
       ctx.fill();
       ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 11px sans-serif';
       ctx.fillText(`${baseVal}`, x + 41, y);
       if (bonusVal > 0) {
         ctx.fillStyle = '#4ade80';
-        ctx.fillText(`+${bonusVal}`, x + 90, y);
+        ctx.fillText(`+${bonusVal}`, x + 92, y);
       }
     };
-    drawStatPill('气血', stats.baseHp, stats.bonusHp, 368, 112);
-    drawStatPill('武力', stats.baseAtk, stats.bonusAtk, 534, 112);
-    drawStatPill('防御', stats.baseDef, stats.bonusDef, 700, 112);
-    drawStatPill('暴击', `${Math.round(stats.crit * 100)}%`, 0, 368, 138);
+    drawStatPill('气血', stats.baseHp, stats.bonusHp, subX + 12, 112);
+    drawStatPill('武力', stats.baseAtk, stats.bonusAtk, subX + 12 + statColW, 112);
+    drawStatPill('防御', stats.baseDef, stats.bonusDef, subX + 12 + statColW * 2, 112);
+    drawStatPill('暴击', `${Math.round(stats.crit * 100)}%`, 0, subX + 12, 138);
     ctx.fillStyle = '#fde047';
     ctx.font = 'bold 11px "PingFang SC", sans-serif';
     const lvDesc = owned
       ? `Lv.${owned.lv}/${absMaxLv}·${owned.star}★${effAscInfo ? '·' + effAscInfo.shortTag : ''}`
       : (rented ? `佣·Lv.${rented.lv}·${rented.star}★` : (hosted ? `托管·Lv.${hosted.lv}·${hosted.star}★` : '未招降'));
-    ctx.fillText(`战力：${stats.power} (${lvDesc})`, 534, 138, 108);
+    ctx.fillText(`战力：${stats.power} (${lvDesc})`, subX + 12 + statColW, 138, Math.max(120, statColW - 10));
     ctx.restore();
 
     const heroBonds = App.Config.getGeneralBonds ? App.Config.getGeneralBonds(selectedGid, st.deployIds) : [];
     const hasActiveHeroBond = heroBonds.some((b) => b.active);
-    App.UI.drawButton(ctx, 648, 122, 76, 23, hasActiveHeroBond ? '★羁绊详情' : '属性·羁绊', {
+    App.UI.drawButton(ctx, subX + 12 + statColW * 2, 124, 84, 21, hasActiveHeroBond ? '★羁绊详情' : '属性·羁绊', {
       r: 6,
       grad: hasActiveHeroBond ? ['#0284c7', '#0c4a6e'] : ['#0f766e', '#115e59'],
       border: hasActiveHeroBond ? '#fde047' : '#99f6e4',
@@ -495,20 +508,8 @@
       showDetailModal = true;
     });
 
-    App.UI.drawButton(ctx, 728, 122, 76, 23, '⚔ 兵刃演示', {
-      r: 6, grad: activeWeaponVfx ? ['#7e22ce', '#4c1d95'] : ['#57534e', '#292524'], border: activeWeaponVfx ? '#f5d0fe' : '#fde68a', fontSize: 9.5,
-    }, () => {
-      launchWeaponPreview(selectedGid);
-    });
-
-    App.UI.drawButton(ctx, 808, 122, 76, 23, '✦ 绝技演示', {
-      r: 6, grad: ['#b45309', '#78350f'], border: '#fef08a', fontSize: 9.5,
-    }, () => {
-      launchSkillPreview(selectedGid);
-    });
-
-    // 6格穿戴装备栏（精巧 62×62 小图标 + 套装共鸣流光连线）
-    App.UI.drawPanel(ctx, 356, 154, 578, 92, { r: 8, bg: '#8a6845', border: '#4a2c16', lineWidth: 1.5 });
+    // 6格穿戴装备栏（宽屏自动均分间距铺满）
+    App.UI.drawPanel(ctx, subX, 154, subW, 92, { r: 8, bg: '#8a6845', border: '#4a2c16', lineWidth: 1.5 });
     ctx.save();
     ctx.fillStyle = '#fef08a';
     ctx.font = 'bold 10.8px "PingFang SC", sans-serif';
@@ -527,12 +528,14 @@
       : (effAscInfo
         ? `已晋升【${selRarLabel}·${effAscInfo.realm}】全属性+${Math.round((effAscInfo.statMult - 1) * 100)}%${auraHint}${wfxHint}`
         : `穿戴 76 套神装/神魔套装或满 ${ascReqLv} 级成神/成魔激活法相异象${wfxHint}`);
-    ctx.fillText(setSummary, 368, 170, 554);
+    ctx.fillText(setSummary, subX + 12, 170, subW - 24);
     ctx.restore();
 
     const slotSz = 62;
-    const slotStep = 91;
-    const slotStartX = 381;
+    const slotCount = App.Config.EQUIP_SLOTS.length || 6;
+    const slotInnerPad = 24;
+    const slotStep = Math.floor((subW - slotInnerPad * 2 - slotSz) / Math.max(1, slotCount - 1));
+    const slotStartX = subX + Math.round((subW - (slotSz + slotStep * (slotCount - 1))) / 2);
     const slotY = 177;
 
     if (topSet && topSet.count >= 2) {
@@ -574,7 +577,7 @@
         });
         ctx.save();
         if (slot.id === 'weapon' && activeWeaponVfx) {
-          ctx.fillStyle = 'rgba(88, 28, 135, 0.86)';
+          ctx.fillStyle = 'rgba(120, 53, 15, 0.88)';
           App.UI.roundRect(ctx, sx + 2, sy + 2, 44, 12, 3);
           ctx.fill();
           ctx.fillStyle = '#fde047';
@@ -607,11 +610,11 @@
       const eq = st.inventory.find((i) => i.uid === selectedEqUid);
       if (eq) {
         const tpl = App.Config.EQUIP_TEMPLATES[eq.tplId];
-        App.UI.drawButton(ctx, 254, 390, 92, 23, '去锻器坊', {
+        App.UI.drawButton(ctx, portX, 448, 92, 26, '去锻器坊', {
           r: 6, grad: ['#ea580c', '#9a3412'], border: '#fef08a', fontSize: 10.5,
         }, () => App.Main.goScene('forge'));
         if (eq.equippedBy) {
-          App.UI.drawButton(ctx, 254, 417, 92, 23, '卸下回仓库', {
+          App.UI.drawButton(ctx, portX, 482, 92, 26, '卸下回仓库', {
             r: 6, bg: '#57534e', border: '#d6d3d1', fontSize: 10,
           }, () => {
             App.State.unequipItem(eq.uid).then((res) => { if (res.ok) { selectedEqUid = null; App.UI.showToast(`已卸下 ${tpl.name}`, '#e2e8f0'); } });
@@ -620,8 +623,8 @@
       }
     }
 
-    // 底部快捷穿戴栏（纵深拓展至 y=522，消除底部留白）
-    App.UI.drawPanel(ctx, 356, 250, 578, 272, { r: 8, bg: '#7c5c3e', border: '#4a2c16', lineWidth: 1.5 });
+    // 底部快捷穿戴栏（动态列数真响应式网格，宽屏自动增加列数铺满！）
+    App.UI.drawPanel(ctx, subX, 250, subW, 272, { r: 8, bg: '#7c5c3e', border: '#4a2c16', lineWidth: 1.5 });
     if (curRev !== cachedBagRev) {
       cachedBagRev = curRev;
       cachedUnequipped = st.inventory.filter((i) => {
@@ -630,34 +633,37 @@
       });
     }
     const unequipped = cachedUnequipped;
-    const bagCols = 8;
-    const bagPerPage = 16;
+    const bagIconSz = 56;
+    const bagAvailW = subW - 24;
+    const bagCols = Math.max(8, Math.floor((bagAvailW + 12) / (bagIconSz + 12)));
+    const bagStepX = Math.floor((bagAvailW - bagIconSz) / Math.max(1, bagCols - 1));
+    const bagStartX = subX + Math.round((subW - (bagIconSz + bagStepX * (bagCols - 1))) / 2);
+    const bagPerPage = bagCols * 2;
     const maxBagPage = Math.max(0, Math.ceil(unequipped.length / bagPerPage) - 1);
     bagPage = Math.min(bagPage, maxBagPage);
 
     ctx.save();
     ctx.fillStyle = '#fef08a';
     ctx.font = 'bold 11px "PingFang SC", sans-serif';
-    ctx.fillText(`快捷穿戴 (${unequipped.length}件闲置)`, 366, 270, 148);
+    ctx.fillText(`快捷穿戴 (${unequipped.length}件闲置)`, subX + 10, 270, 148);
     ctx.restore();
 
-    App.UI.drawButton(ctx, 516, 255, 84, 22, '📜 羁绊图谱', {
-      r: 5, grad: ['#7e22ce', '#581c87'], border: '#e9d5ff', fontSize: 10,
-    }, () => App.Main.goScene('bond', { tab: 'bonds' }));
+    const bagBtnRight = subX + subW - 10;
+    const bagBtnGap = 8;
+    const wWarehouse = 76;
+    const wUnequip = 48;
+    const wAutoEq = 82;
+    const wBond = 82;
+    const xWarehouse = bagBtnRight - wWarehouse;
+    const xUnequip = xWarehouse - bagBtnGap - wUnequip;
+    const xAutoEq = xUnequip - bagBtnGap - wAutoEq;
+    const xBond = xAutoEq - bagBtnGap - wBond;
 
-    App.UI.drawButton(ctx, 604, 255, 80, 22, '⚡ 奇兵计略', {
-      r: 5, grad: ['#0369a1', '#0c4a6e'], border: '#bae6fd', fontSize: 10,
-    }, () => App.Main.goScene('bond', { tab: 'stratagems' }));
+    App.UI.drawButton(ctx, xWarehouse, 256, wWarehouse, 22, '去军备仓库', {
+      r: 5, grad: ['#b45309', '#78350f'], border: '#fde68a', fontSize: 10,
+    }, () => App.Main.goScene('warehouse'));
 
-    App.UI.drawButton(ctx, 688, 255, 84, 22, '⚡ 一键穿装', {
-      r: 5, grad: ['#16a34a', '#15803d'], border: '#fef08a', fontSize: 10,
-      disabled: !owned || App.State.isBusy(),
-    }, () => {
-      if (!owned) return;
-      App.State.autoEquipGeneral(selectedGid);
-    });
-
-    App.UI.drawButton(ctx, 776, 255, 58, 22, '全卸', {
+    App.UI.drawButton(ctx, xUnequip, 256, wUnequip, 22, '全卸', {
       r: 5, bg: '#57534e', border: '#d6d3d1', fontSize: 10,
       disabled: !owned || !eqListWorn.length || App.State.isBusy(),
     }, () => {
@@ -665,17 +671,24 @@
       App.State.unequipAllGeneral(selectedGid).then((res) => { if (res.ok) selectedEqUid = null; });
     });
 
-    App.UI.drawButton(ctx, 840, 255, 86, 22, '去军备仓库', {
-      r: 5, grad: ['#b45309', '#78350f'], border: '#fde68a', fontSize: 10,
-    }, () => App.Main.goScene('warehouse'));
+    App.UI.drawButton(ctx, xAutoEq, 256, wAutoEq, 22, '⚡ 一键穿装', {
+      r: 5, grad: ['#16a34a', '#15803d'], border: '#fef08a', fontSize: 10,
+      disabled: !owned || App.State.isBusy(),
+    }, () => {
+      if (!owned) return;
+      App.State.autoEquipGeneral(selectedGid);
+    });
 
-    const bagIconSz = 56;
+    App.UI.drawButton(ctx, xBond, 256, wBond, 22, '📜 羁绊图谱', {
+      r: 5, grad: ['#b45309', '#78350f'], border: '#fde68a', fontSize: 10,
+    }, () => App.Main.goScene('bond', { tab: 'bonds' }));
+
     if (!unequipped.length) {
       ctx.save();
       ctx.fillStyle = '#fde68a';
       ctx.font = '13px "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('当前暂无闲置装备，攻城掠地、扫荡关卡或开启宝箱可获得神装！', 645, 386);
+      ctx.fillText('当前暂无闲置装备，攻城掠地、扫荡关卡或开启宝箱可获得神装！', subX + subW / 2, 386);
       ctx.restore();
     } else {
       unequipped.slice(bagPage * bagPerPage, (bagPage + 1) * bagPerPage).forEach((eq, idx) => {
@@ -683,7 +696,7 @@
         const q = App.Config.QUALITIES[tpl.quality];
         const col = idx % bagCols;
         const row = Math.floor(idx / bagCols);
-        const ix = 368 + col * 70;
+        const ix = bagStartX + col * bagStepX;
         const iy = 284 + row * 94;
 
         App.Sprites.drawEquipIcon(ctx, tpl.id, ix, iy, bagIconSz, {
@@ -710,7 +723,7 @@
     }
 
     if (maxBagPage > 0) {
-      App.UI.drawPagination(ctx, 368, 482, 554, 28, bagPage, maxBagPage + 1, (p) => { bagPage = p; });
+      App.UI.drawPagination(ctx, subX + 12, 482, subW - 24, 28, bagPage, maxBagPage + 1, (p) => { bagPage = p; });
     }
 
     // ★ 800名将独门绝技实景沙场演武厅（真实武将骑乘出招 + 敌军受击反馈 + 原画级绝技特效 + 右上/底部/遮罩三重关闭）
@@ -728,7 +741,7 @@
 
       ctx.save();
       ctx.fillStyle = 'rgba(8, 5, 3, 0.86)';
-      ctx.fillRect(0, 0, W, H);
+      App.Platform.fillScreen(ctx);
       ctx.restore();
 
       App.UI.drawPanel(ctx, sx, sy, sw, sh, { r: 14, bg: '#1a0f08', border: '#facc15', lineWidth: 2.2 });
@@ -1077,7 +1090,7 @@
       });
 
       App.UI.drawButton(ctx, W / 2 - 128, btnY, 122, 34, isWeaponMode ? '✦ 切换绝技演示' : '⚔ 切换兵刃演示', {
-        r: 8, grad: ['#7e22ce', '#4c1d95'], border: '#f5d0fe', fontSize: 12,
+        r: 8, grad: ['#b45309', '#78350f'], border: '#fde68a', fontSize: 12,
       }, () => {
         if (isWeaponMode) launchSkillPreview(selectedGid);
         else launchWeaponPreview(selectedGid);
@@ -1111,7 +1124,7 @@
     App.UI.addHit(0, 0, W, H, () => { showDetailModal = false; });
     ctx.save();
     ctx.fillStyle = 'rgba(8, 5, 3, 0.80)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     ctx.restore();
 
     const mw = 780, mh = 436;
@@ -1276,7 +1289,7 @@
     App.UI.addHit(0, 0, W, H, () => {});
     ctx.save();
     ctx.fillStyle = 'rgba(8, 5, 14, 0.80)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     ctx.restore();
 
     const mw = 820, mh = 456;
@@ -1286,7 +1299,7 @@
 
     // 顶部标题匾额
     const modalRarLabel = App.Config.getRarityLabel ? App.Config.getRarityLabel(gid, owned) : g.rarity;
-    App.UI.drawPanel(ctx, W / 2 - 224, my - 20, 448, 42, { r: 21, bg: '#4c1d95', border: '#fef08a', lineWidth: 2.2 });
+    App.UI.drawPanel(ctx, W / 2 - 224, my - 20, 448, 42, { r: 21, bg: '#78350f', border: '#fef08a', lineWidth: 2.2 });
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fef08a';
@@ -1357,7 +1370,7 @@
         lore1: '全属性飞跃：1~5重提升 +35% / +50% / +65% / +80% / +95%',
         lore2: '魔道法则：暴击伤害+20%~48% · 嗜血汲取+8%~20% · 狂魔攻速+11%~27%',
         lore3: '沙场异象：身披【九幽魔煞】血影战阵，刀刀暴击、以战养战',
-        btnGrad: ['#a21caf', '#581c87'],
+        btnGrad: ['#9a3412', '#5c1d0c'],
       },
     ];
 

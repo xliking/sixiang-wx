@@ -45,7 +45,7 @@
     const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
     const st = App.State.get(), C = App.Config, cfg = C.MARKET;
     ctx.fillStyle = '#c8ad78';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
     // 满高坊市大画框（y=58..532，左右两侧耳标翻页，右上角 ✕ 关闭）

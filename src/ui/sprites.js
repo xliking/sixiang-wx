@@ -2822,41 +2822,44 @@
     const bgKey = battle.battleBgKey || (App.Config.resolveBattleBgKey ? App.Config.resolveBattleBgKey(battle) : ((theme && theme.battleKey) || 'bg_battle'));
     const customImg = App.Assets.get(bgKey);
     const bgImg = customImg || App.Assets.get('bg_battle_grassland') || App.Assets.get('bg_battle');
+    const vp = App.Platform && App.Platform.getViewport ? App.Platform.getViewport() : { left: 0, top: 0, width: 960, height: 540 };
     const tileW = 960;
-    const tileH = 425;
+    const bgTop = Math.min(0, vp.top - 1);
+    const tileH = 425 - bgTop;
 
     if (bgImg) {
       ctx.save();
-      if (theme && theme.flipX) {
-        ctx.save();
-        ctx.translate(tileW, 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(bgImg, 0, 0, tileW, tileH);
-        ctx.restore();
-        ctx.drawImage(bgImg, tileW, 0, tileW, tileH);
-      } else {
-        ctx.drawImage(bgImg, 0, 0, tileW, tileH);
-        ctx.save();
-        ctx.translate(tileW * 2, 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(bgImg, 0, 0, tileW, tileH);
-        ctx.restore();
+      const baseFlip = !!(theme && theme.flipX);
+      const startTile = Math.floor(viewX / tileW);
+      const endTile = Math.floor((viewX + viewW) / tileW);
+      for (let tIdx = startTile; tIdx <= endTile; tIdx++) {
+        const tx = tIdx * tileW;
+        const flip = (Math.abs(tIdx) % 2 === 1) !== baseFlip;
+        if (flip) {
+          ctx.save();
+          ctx.translate(tx + tileW, 0);
+          ctx.scale(-1, 1);
+          ctx.drawImage(bgImg, 0, bgTop, tileW, tileH);
+          ctx.restore();
+        } else {
+          ctx.drawImage(bgImg, tx, bgTop, tileW, tileH);
+        }
       }
       if (theme && theme.tint && battle.mode === 'city') {
         ctx.fillStyle = theme.tint;
-        ctx.fillRect(viewX, 0, viewW, tileH);
+        ctx.fillRect(viewX, bgTop, viewW, tileH);
       }
       ctx.restore();
     } else {
       ctx.fillStyle = '#8b9968';
-      ctx.fillRect(viewX, 0, viewW, tileH);
+      ctx.fillRect(viewX, bgTop, viewW, tileH);
     }
 
     if ((battle.biome === 'snow' || bgKey === 'bg_battle_snow') && !battle.activeDisaster) {
       ctx.save();
       if (bgKey !== 'bg_battle_snow' || !customImg) {
         ctx.fillStyle = 'rgba(186, 230, 253, 0.22)';
-        ctx.fillRect(viewX, 0, viewW, tileH);
+        ctx.fillRect(viewX, bgTop, viewW, tileH);
       }
       ctx.fillStyle = 'rgba(255,255,255,0.78)';
       for (let i = 0; i < 18; i++) {

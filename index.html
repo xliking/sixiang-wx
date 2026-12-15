@@ -31,17 +31,108 @@
     #gameCanvas {
       width: 100%; height: 100%; display: block; touch-action: none;
     }
+    /* 古风玄金登录/注册弹层 */
+    #sx-auth-modal {
+      position: absolute; inset: 0; z-index: 50;
+      display: none; align-items: center; justify-content: center;
+      background: radial-gradient(circle at center, rgba(28, 14, 6, 0.78) 0%, rgba(10, 5, 2, 0.92) 100%);
+      backdrop-filter: blur(4px);
+    }
+    #sx-auth-modal.open { display: flex; }
+    .sx-auth-card {
+      width: min(90%, 380px);
+      background: linear-gradient(180deg, #fff6e0 0%, #f5e2ba 100%);
+      border: 2px solid #b47b2b;
+      border-radius: 14px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8), inset 0 0 0 1px rgba(255, 248, 220, 0.75);
+      padding: 24px 26px 22px;
+      color: #3e220c;
+    }
+    .sx-auth-title {
+      text-align: center; font-size: 22px; font-weight: 800; letter-spacing: 3px;
+      color: #4a230a; margin-bottom: 4px;
+    }
+    .sx-auth-sub {
+      text-align: center; font-size: 12px; color: #8c5a2b; margin-bottom: 16px;
+    }
+    .sx-auth-tabs {
+      display: flex; gap: 8px; background: rgba(120, 66, 20, 0.12);
+      padding: 4px; border-radius: 8px; margin-bottom: 16px;
+    }
+    .sx-auth-tab {
+      flex: 1; border: none; background: transparent; padding: 8px 0;
+      border-radius: 6px; font-size: 14px; font-weight: 700; color: #784214;
+      cursor: pointer; transition: all 0.18s;
+    }
+    .sx-auth-tab.active {
+      background: linear-gradient(180deg, #d97706 0%, #9a4408 100%);
+      color: #fffbeb; box-shadow: 0 2px 8px rgba(154, 68, 8, 0.35);
+    }
+    .sx-auth-field { margin-bottom: 12px; }
+    .sx-auth-field label {
+      display: block; font-size: 12px; font-weight: 700; color: #5c3110; margin-bottom: 4px;
+    }
+    .sx-auth-field input {
+      width: 100%; height: 38px; padding: 0 12px;
+      border: 1.5px solid #c69249; border-radius: 8px;
+      background: #fffdf7; color: #2d1606; font-size: 14px; outline: none;
+      user-select: text; -webkit-user-select: text;
+    }
+    .sx-auth-field input:focus {
+      border-color: #b45309; box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18);
+    }
+    .sx-auth-err {
+      min-height: 18px; font-size: 12px; color: #b91c1c; font-weight: 600;
+      margin: 4px 0 10px; line-height: 1.4;
+    }
+    .sx-auth-btn {
+      width: 100%; height: 42px; border: 1.5px solid #f59e0b; border-radius: 9px;
+      background: linear-gradient(180deg, #e0820a 0%, #9c3f06 100%);
+      color: #fffbeb; font-size: 15px; font-weight: 800; letter-spacing: 3px;
+      cursor: pointer; box-shadow: 0 4px 12px rgba(156, 63, 6, 0.35);
+    }
+    .sx-auth-btn:disabled { opacity: 0.65; cursor: not-allowed; }
+    .sx-auth-tip {
+      margin-top: 12px; text-align: center; font-size: 11px; color: #8c5a2b; line-height: 1.5;
+    }
   </style>
 </head>
 <body>
   <div class="game-frame">
     <canvas id="gameCanvas"></canvas>
+
+    <div id="sx-auth-modal">
+      <div class="sx-auth-card">
+        <div class="sx-auth-title">群 英 志</div>
+        <div class="sx-auth-sub">四象三国 · 主公帐下请先验明身份</div>
+        <div class="sx-auth-tabs">
+          <button type="button" class="sx-auth-tab active" data-mode="login">主公登录</button>
+          <button type="button" class="sx-auth-tab" data-mode="register">注册新号</button>
+        </div>
+        <form id="sx-auth-form" autocomplete="on">
+          <div class="sx-auth-field">
+            <label for="sx-auth-user">账号</label>
+            <input id="sx-auth-user" type="text" maxlength="24" placeholder="3~24 位字母、数字或下划线" autocomplete="username" required />
+          </div>
+          <div class="sx-auth-field">
+            <label for="sx-auth-pass">密码</label>
+            <input id="sx-auth-pass" type="password" maxlength="32" placeholder="6~32 位密码" autocomplete="current-password" required />
+          </div>
+          <div class="sx-auth-field" id="sx-auth-pass2-wrap" style="display:none;">
+            <label for="sx-auth-pass2">确认密码</label>
+            <input id="sx-auth-pass2" type="password" maxlength="32" placeholder="请再次输入密码" autocomplete="new-password" />
+          </div>
+          <div id="sx-auth-err" class="sx-auth-err"></div>
+          <button id="sx-auth-submit" class="sx-auth-btn" type="submit">登 录 游 戏</button>
+        </form>
+      </div>
+    </div>
   </div>
 
   <script>
     (function () {
       var isDev = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-      var ver = isDev ? ('124_' + Date.now()) : '124';
+      var ver = isDev ? ('128_' + Date.now()) : '128';
       var scripts = [
         'src/platform.js',
         'src/audio.js',
@@ -51,6 +142,7 @@
         'src/assets.js',
         'src/state/gameState.js',
         'src/ui/drawUtils.js',
+        'src/ui/newPlayerGuide.js',
         'src/ui/compliance.js',
         'src/ui/portraits.js',
         'src/ui/skillVfx.js',
@@ -64,6 +156,7 @@
         'src/scenes/warehouseScene.js',
         'src/scenes/beastDungeonScene.js',
         'src/scenes/arenaScene.js',
+        'src/scenes/duelScene.js',
         'src/scenes/beastScene.js',
         'src/scenes/activityScene.js',
         'src/scenes/wheelScene.js',
@@ -93,6 +186,89 @@
     })();
   </script>
   <script>
+    (function () {
+      var modal = document.getElementById('sx-auth-modal');
+      var form = document.getElementById('sx-auth-form');
+      var userInput = document.getElementById('sx-auth-user');
+      var passInput = document.getElementById('sx-auth-pass');
+      var pass2Wrap = document.getElementById('sx-auth-pass2-wrap');
+      var pass2Input = document.getElementById('sx-auth-pass2');
+      var errBox = document.getElementById('sx-auth-err');
+      var submitBtn = document.getElementById('sx-auth-submit');
+      var tabs = modal.querySelectorAll('.sx-auth-tab');
+      var mode = 'login';
+      var busy = false;
+      var onDone = null;
+
+      function setMode(next) {
+        mode = next;
+        errBox.textContent = '';
+        for (var i = 0; i < tabs.length; i++) {
+          tabs[i].classList.toggle('active', tabs[i].getAttribute('data-mode') === mode);
+        }
+        pass2Wrap.style.display = mode === 'register' ? 'block' : 'none';
+        pass2Input.required = mode === 'register';
+        passInput.setAttribute('autocomplete', mode === 'register' ? 'new-password' : 'current-password');
+        submitBtn.textContent = mode === 'register' ? '注 册 并 登 录' : '登 录 游 戏';
+      }
+
+      for (var i = 0; i < tabs.length; i++) {
+        tabs[i].addEventListener('click', function () {
+          if (!busy) setMode(this.getAttribute('data-mode'));
+        });
+      }
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (busy) return;
+        var u = (userInput.value || '').trim();
+        var p = passInput.value || '';
+        if (!/^[A-Za-z0-9_]{3,24}$/.test(u)) {
+          errBox.textContent = '账号需为 3~24 位字母、数字或下划线';
+          return;
+        }
+        if (p.length < 6 || p.length > 32) {
+          errBox.textContent = '密码长度需为 6~32 位';
+          return;
+        }
+        if (mode === 'register' && p !== (pass2Input.value || '')) {
+          errBox.textContent = '两次输入的密码不一致';
+          return;
+        }
+        busy = true;
+        errBox.textContent = '';
+        submitBtn.disabled = true;
+        submitBtn.textContent = mode === 'register' ? '正在注册…' : '正在登录…';
+        var api = window.SiXiang && window.SiXiang.API;
+        var req = mode === 'register' ? api.registerAccount(u, p) : api.loginAccount(u, p);
+        req.then(function (r) {
+          busy = false;
+          submitBtn.disabled = false;
+          submitBtn.textContent = mode === 'register' ? '注 册 并 登 录' : '登 录 游 戏';
+          if (!r || !r.ok) {
+            errBox.textContent = (r && r.msg) || '请求失败，请稍后再试';
+            return;
+          }
+          passInput.value = '';
+          pass2Input.value = '';
+          modal.classList.remove('open');
+          if (typeof onDone === 'function') {
+            var cb = onDone;
+            onDone = null;
+            cb();
+          }
+        });
+      });
+
+      window.SiXiangWebAuth = {
+        open: function (cb) {
+          onDone = cb;
+          setMode('login');
+          modal.classList.add('open');
+          setTimeout(function () { userInput.focus(); }, 60);
+        },
+      };
+    })();
     window.SiXiang.Main.start();
   </script>
 </body>

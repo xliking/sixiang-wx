@@ -13,19 +13,250 @@
    * 本地联调默认 http://localhost:3002；微信上线改为已备案的 HTTPS 域名，
    * 并在公众平台把该域名加入 request 与 downloadFile 合法域名。
    */
-  const API_BASE = 'http://localhost:3002';
+  const API_BASE = 'http://139.199.162.99:38081';
 
   const KEY_UID = 'sixiang_client_uid';
   const KEY_CONFIG = 'sixiang_cfg_';
   const KEY_ASSETS = 'sixiang_remote_assets';
+  const KEY_SESSION = 'sixiang_acct_session';
 
   let token = null;
   let sessionKey = null;
+  let accountUsername = '';
   let timeOffset = 0;
   let online = false;
   let loginPromise = null;
   let loginError = '';
   let visSyncBound = false;
+  let appVisible = true;
+
+  // ---------------------------------------------------------------- 实时推送（WebSocket + 断线降级轮询）
+  let pushSocket = null;
+  let pushConnected = false;
+  let pushConnecting = false;
+  let pushEpoch = 0;
+  let pushAttempts = 0;
+  let pushLastSeen = 0;
+  let pushHeartbeatTimer = null;
+  let pushReconnectTimer = null;
+  let pushFallbackTimer = null;
+  let syncInFlight = null;
+
+  function clearPushTimers() {
+    if (pushHeartbeatTimer) { clearInterval(pushHeartbeatTimer); pushHeartbeatTimer = null; }
+    if (pushReconnectTimer) { clearTimeout(pushReconnectTimer); pushReconnectTimer = null; }
+  }
+
+  function stopFallbackPoll() {
+    if (pushFallbackTimer) { clearInterval(pushFallbackTimer); pushFallbackTimer = null; }
+  }
+
+  function startFallbackPoll() {
+    if (pushFallbackTimer || pushConnected || !token || !appVisible) return;
+    pushFallbackTimer = setInterval(() => {
+      if (pushConnected || !token || !appVisible) {
+        stopFallbackPoll();
+        return;
+      }
+      checkSyncNow();
+    }, 15000);
+  }
+
+  function closePushSocket() {
+    const s = pushSocket;
+    pushSocket = null;
+    pushConnected = false;
+    pushConnecting = false;
+    if (!s) return;
+    try {
+      if (typeof s.close === 'function') s.close({ code: 1000, reason: 'client_close' });
+    } catch (e) {
+      try { s.close(); } catch (_) {}
+    }
+  }
+
+  function stopPush() {
+    pushEpoch++;
+    clearPushTimers();
+    stopFallbackPoll();
+    closePushSocket();
+    pushAttempts = 0;
+  }
+
+  async function pullLatestState(noticeText) {
+    if (!token || !App.State || typeof App.State.refresh !== 'function') return null;
+    if (syncInFlight) return syncInFlight;
+    const prevLv = (App.State.get && App.State.get().lordLevel) || 0;
+    syncInFlight = App.State.refresh()
+      .then((res) => {
+        if (res && res.ok && noticeText && App.UI && typeof App.UI.showToast === 'function') {
+          const curLv = (App.State.get && App.State.get().lordLevel) || 0;
+          // 若主公等级提升且 applyServerSave 已弹出新功能解锁提示，避免同时覆盖；否则直接提示
+          if (curLv <= prevLv || noticeText.indexOf('发放') >= 0 || noticeText.indexOf('等级') >= 0) {
+            App.UI.showToast(noticeText, '#fde047');
+          }
+        }
+        return res;
+      })
+      .catch(() => null)
+      .finally(() => { syncInFlight = null; });
+    return syncInFlight;
+  }
+
+  async function checkSyncNow(noticeText) {
+    if (!token) return;
+    const v = (App.State && typeof App.State.getSaveVersion === 'function') ? (App.State.getSaveVersion() || 0) : 0;
+    const res = await request('/api/player/sync-check?v=' + v, 'GET');
+    if (res && res.ok && res.needSync) {
+      await pullLatestState(noticeText || '主公数据已同步更新');
+    }
+  }
+
+  function schedulePushReconnect(epoch, closeCode) {
+    if (epoch !== pushEpoch || !token) return;
+    clearPushTimers();
+    closePushSocket();
+    if (closeCode === 4001 || closeCode === 4003) return;
+    startFallbackPoll();
+    const delays = [2000, 4000, 8000, 15000, 30000];
+    const delay = delays[Math.min(pushAttempts, delays.length - 1)];
+    pushAttempts++;
+    pushReconnectTimer = setTimeout(() => {
+      pushReconnectTimer = null;
+      if (epoch === pushEpoch && token && appVisible) connectPush(epoch);
+    }, delay);
+  }
+
+  function handlePushMessage(epoch, raw) {
+    if (epoch !== pushEpoch) return;
+    pushLastSeen = Date.now();
+    if (!raw) return;
+    let msg;
+    try {
+      msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    } catch (e) {
+      return;
+    }
+    if (!msg || !msg.type) return;
+    if (msg.type === 'pong') return;
+    if (msg.type === 'ready') {
+      const wasReconnect = pushAttempts > 0;
+      pushConnected = true;
+      pushConnecting = false;
+      pushAttempts = 0;
+      stopFallbackPoll();
+      if (wasReconnect) checkSyncNow();
+      return;
+    }
+    if (msg.type === 'sync') {
+      pullLatestState(msg.notice || '主公数据已同步更新');
+      return;
+    }
+    if (msg.type === 'mail') {
+      refreshMails().then(() => {
+        if (App.Main && typeof App.Main.markDirty === 'function') App.Main.markDirty(400);
+        if (App.UI && typeof App.UI.showToast === 'function') {
+          App.UI.showToast(msg.title ? `收到新邮件：${msg.title}` : '收到一封新邮件，请前往邮箱查收', '#fde047');
+        }
+      });
+      return;
+    }
+    if (msg.type === 'kick') {
+      stopPush();
+      clearSession();
+      online = false;
+      if (App.UI && typeof App.UI.showToast === 'function') {
+        App.UI.showToast(msg.reason ? `账号已被封禁：${msg.reason}` : '账号已被封禁', '#f87171');
+      }
+    }
+  }
+
+  async function connectPush(epoch) {
+    if (epoch !== pushEpoch || !token || pushConnected || pushConnecting) return;
+    const hasWxWs = App.Platform && App.Platform.isWechat && typeof wx !== 'undefined' && typeof wx.connectSocket === 'function';
+    const hasStdWs = typeof WebSocket === 'function';
+    if (!hasWxWs && !hasStdWs) {
+      startFallbackPoll();
+      return;
+    }
+    pushConnecting = true;
+    try {
+      const res = await request('/api/player/ws-ticket', 'POST', {});
+      if (epoch !== pushEpoch || !token) {
+        pushConnecting = false;
+        return;
+      }
+      if (!res || !res.ok || !res.ticket) {
+        pushConnecting = false;
+        schedulePushReconnect(epoch);
+        return;
+      }
+      const wsUrl = (API_BASE.startsWith('https:') ? 'wss:' : 'ws:') + API_BASE.slice(API_BASE.indexOf('//'))
+        + '/ws/player?ticket=' + encodeURIComponent(res.ticket);
+      const onOpen = () => {
+        if (epoch !== pushEpoch) return;
+        pushLastSeen = Date.now();
+      };
+      const onMessage = (evt) => handlePushMessage(epoch, evt && evt.data !== undefined ? evt.data : evt);
+      const onClose = (evt) => schedulePushReconnect(epoch, evt && evt.code);
+      if (hasWxWs) {
+        const sock = wx.connectSocket({ url: wsUrl, complete() {} });
+        pushSocket = sock;
+        sock.onOpen(onOpen);
+        sock.onMessage(onMessage);
+        sock.onClose(onClose);
+        sock.onError(() => schedulePushReconnect(epoch));
+      } else {
+        const sock = new WebSocket(wsUrl);
+        pushSocket = sock;
+        sock.onopen = onOpen;
+        sock.onmessage = onMessage;
+        sock.onclose = onClose;
+        sock.onerror = () => schedulePushReconnect(epoch);
+      }
+      pushLastSeen = Date.now();
+      clearPushTimers();
+      pushHeartbeatTimer = setInterval(() => {
+        if (epoch !== pushEpoch || !pushSocket) return;
+        if (Date.now() - pushLastSeen > 70000) {
+          schedulePushReconnect(epoch);
+          return;
+        }
+        try {
+          if (hasWxWs) pushSocket.send({ data: 'ping' });
+          else if (pushSocket.readyState === 1) pushSocket.send('ping');
+        } catch (e) {
+          schedulePushReconnect(epoch);
+        }
+      }, 25000);
+    } catch (e) {
+      pushConnecting = false;
+      schedulePushReconnect(epoch);
+    }
+  }
+
+  function startPush() {
+    if (!token) return;
+    if (pushConnected || pushConnecting) return;
+    const epoch = ++pushEpoch;
+    connectPush(epoch);
+  }
+
+  function bindVisibilitySync() {
+    if (visSyncBound || !App.Platform || typeof App.Platform.onVisibilityChange !== 'function') return;
+    visSyncBound = true;
+    App.Platform.onVisibilityChange((vis) => {
+      appVisible = !!vis;
+      if (vis && token) {
+        refreshActivities();
+        refreshMails();
+        checkSyncNow();
+        if (!pushConnected && !pushConnecting) startPush();
+      } else if (!vis) {
+        stopFallbackPoll();
+      }
+    });
+  }
 
   function syncAdSwitch(res) {
     if (res && typeof res.adEnabled === 'boolean' && App.Config && App.Config.setAdEnabled) {
@@ -43,12 +274,49 @@
   let subTemplates = { stamina: '', boss_rank: '' };
   let feedbacks = [];
 
+  function readWechatUidFile() {
+    if (!App.Platform.isWechat || typeof wx === 'undefined' || typeof wx.getFileSystemManager !== 'function' || !wx.env || !wx.env.USER_DATA_PATH) return '';
+    try {
+      const fs = wx.getFileSystemManager();
+      const raw = fs.readFileSync(wx.env.USER_DATA_PATH + '/sixiang_client_uid.txt', 'utf8');
+      return raw ? String(raw).trim() : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function writeWechatUidFile(uid) {
+    if (!App.Platform.isWechat || typeof wx === 'undefined' || typeof wx.getFileSystemManager !== 'function' || !wx.env || !wx.env.USER_DATA_PATH) return;
+    try {
+      const fs = wx.getFileSystemManager();
+      fs.writeFileSync(wx.env.USER_DATA_PATH + '/sixiang_client_uid.txt', String(uid), 'utf8');
+    } catch (e) {}
+  }
+
+  function getDevtoolsStableUid() {
+    if (!App.Platform.isWechat || typeof wx === 'undefined') return '';
+    try {
+      const sys = typeof wx.getSystemInfoSync === 'function' ? wx.getSystemInfoSync() : null;
+      if (!sys || sys.platform !== 'devtools') return '';
+      const info = typeof wx.getAccountInfoSync === 'function' ? wx.getAccountInfoSync() : null;
+      const appId = (info && info.miniProgram && info.miniProgram.appId) || 'local';
+      return 'wx_uid_devtools_' + String(appId).replace(/[^A-Za-z0-9_-]/g, '');
+    } catch (e) {
+      return '';
+    }
+  }
+
   function getOrCreateClientUid() {
     let uid = App.Platform.loadStorage(KEY_UID);
     if (!uid) {
-      uid = 'wx_uid_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+      uid = readWechatUidFile();
+      if (uid) App.Platform.saveStorage(KEY_UID, uid);
+    }
+    if (!uid) {
+      uid = getDevtoolsStableUid() || ('wx_uid_' + Date.now() + '_' + Math.floor(Math.random() * 100000));
       App.Platform.saveStorage(KEY_UID, uid);
     }
+    writeWechatUidFile(uid);
     return uid;
   }
 
@@ -134,8 +402,80 @@
 
   // ---------------------------------------------------------------- 登录与存档
 
+  function saveSession(t, sk, user) {
+    if (App.Platform.isWechat) return;
+    try {
+      App.Platform.saveStorage(KEY_SESSION, { token: t, sessionKey: sk, username: user || '' });
+    } catch (e) {}
+  }
+
+  function clearSession() {
+    token = null;
+    sessionKey = null;
+    accountUsername = '';
+    if (!App.Platform.isWechat) {
+      try { App.Platform.clearStorage(KEY_SESSION); } catch (e) {}
+    }
+  }
+
+  function loadSavedSession() {
+    if (App.Platform.isWechat) return null;
+    try {
+      const s = App.Platform.loadStorage(KEY_SESSION);
+      if (s && s.token && s.sessionKey) return s;
+    } catch (e) {}
+    return null;
+  }
+
+  function finishPostLogin(res) {
+    syncAdSwitch(res);
+    App.State.applyServerSave(res.save, res.saveVersion);
+    App.State.setProfile(res.profile);
+    bindVisibilitySync();
+    startPush();
+    refreshActivities();
+    refreshMails();
+    refreshSubscribe();
+  }
+
+  async function submitAccountAuth(endpoint, username, password) {
+    const res = await publicRequest(endpoint, 'POST', { username, password }, 0);
+    if (!res) {
+      return { ok: false, msg: '无法连接服务器，请检查网络或稍后再试' };
+    }
+    if (!res.ok) {
+      return { ok: false, code: res.code, msg: res.msg || '操作失败，请稍后再试' };
+    }
+    token = res.token;
+    sessionKey = res.sessionKey;
+    accountUsername = res.username || String(username || '').trim().toLowerCase();
+    timeOffset = (res.serverTime || Date.now()) - Date.now();
+    online = true;
+    loginError = '';
+    saveSession(token, sessionKey, accountUsername);
+    finishPostLogin(res);
+    return { ok: true, res };
+  }
+
+  function loginAccount(username, password) {
+    return submitAccountAuth('/api/auth/login', username, password);
+  }
+
+  function registerAccount(username, password) {
+    return submitAccountAuth('/api/auth/register', username, password);
+  }
+
+  function logoutAccount() {
+    stopPush();
+    clearSession();
+    online = false;
+  }
+
   function ensureLogin() {
     if (token) return Promise.resolve(true);
+    if (!App.Platform.isWechat) {
+      return Promise.resolve(false);
+    }
     if (!loginPromise) {
       loginPromise = doLogin(false).then((r) => { loginPromise = null; return r; });
     }
@@ -165,6 +505,9 @@
       syncAdSwitch(res);
       App.State.applyServerSave(res.save, res.saveVersion);
       App.State.setProfile(res.profile);
+      bindVisibilitySync();
+      stopPush();
+      startPush();
     }
     return res;
   }
@@ -395,8 +738,35 @@
 
   // ---------------------------------------------------------------- 启动流程
 
-  /** 启动：配置、资源清单、微信登录三路并行发起，按 Config -> Assets -> State 顺序安全落地 */
+  /** 启动：配置、资源清单、登录并行/按端发起，按 Config -> Assets -> State 顺序安全落地 */
   async function boot() {
+    if (!App.Platform.isWechat) {
+      const [cfgOk, assetMan] = await Promise.all([
+        loadConfig(),
+        fetchAssetsManifest(),
+      ]);
+      if (!cfgOk) { loginError = '无法获取游戏配置，请检查网络'; return false; }
+      if (!assetMan) { loginError = '无法获取资源清单，请检查网络'; return false; }
+      App.Assets.applyManifest(absoluteBase(assetMan.base), assetMan.assets);
+      const saved = loadSavedSession();
+      if (saved) {
+        token = saved.token;
+        sessionKey = saved.sessionKey;
+        accountUsername = saved.username || '';
+        const stateRes = await request('/api/player/state', 'GET');
+        if (stateRes && stateRes.ok) {
+          timeOffset = (stateRes.serverTime || Date.now()) - Date.now();
+          online = true;
+          loginError = '';
+          finishPostLogin(stateRes);
+          return true;
+        }
+        clearSession();
+      }
+      loginError = '';
+      return 'need_auth';
+    }
+
     const loginJob = token
       ? Promise.resolve({ alreadyLoggedIn: true })
       : (!loginPromise
@@ -416,12 +786,8 @@
       App.State.applyServerSave(loginRes.save, loginRes.saveVersion);
       App.State.setProfile(loginRes.profile);
     }
-    if (!visSyncBound && App.Platform && typeof App.Platform.onVisibilityChange === 'function') {
-      visSyncBound = true;
-      App.Platform.onVisibilityChange((vis) => {
-        if (vis && token) refreshActivities();
-      });
-    }
+    bindVisibilitySync();
+    startPush();
     refreshActivities();
     refreshMails();
     refreshSubscribe();
@@ -431,10 +797,16 @@
   App.API = {
     API_BASE,
     isOnline: () => online,
+    isPushConnected: () => pushConnected,
     isLoggedIn: () => !!token,
+    getAccountUsername: () => accountUsername,
     getLoginError: () => loginError,
     now: () => Date.now() + timeOffset,
     boot,
+    loginAccount,
+    registerAccount,
+    logoutAccount,
+    checkSyncNow,
     post: (path, data) => request(path, 'POST', data || {}),
     get: (path) => request(path, 'GET'),
     fetchArena,

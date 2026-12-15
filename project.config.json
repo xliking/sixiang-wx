@@ -27,17 +27,29 @@
     }
   },
   "compileType": "game",
-  "libVersion": "3.4.0",
-  "appid": "wx69db5216691e07ef",
+  "libVersion": "3.17.6",
+  "appid": "wx4cdb7dbb31dc55b2",
   "projectname": "sixiang-sanguozhi",
   "condition": {},
   "simulatorPluginLibVersion": {},
   "packOptions": {
     "ignore": [
-      { "type": "folder", "value": "server" },
-      { "type": "folder", "value": ".idea" },
-      { "type": "file", "value": "index.html" },
-      { "type": "file", "value": "README.md" }
+      {
+        "value": "server",
+        "type": "folder"
+      },
+      {
+        "value": ".idea",
+        "type": "folder"
+      },
+      {
+        "value": "index.html",
+        "type": "file"
+      },
+      {
+        "value": "README.md",
+        "type": "file"
+      }
     ],
     "include": []
   },

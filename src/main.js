@@ -16,7 +16,7 @@
 
   // 场景 → 对应的功能开启项（后台「功能开启」配置）；未达到等级时不进入并提示
   const SCENE_FEATURE = { arena: 'arena', shop: 'shop', ingotShop: 'ingotShop', wheel: 'wheel', camp: 'camp', forge: 'forge', market: 'market', hire: 'hire', tower: 'tower',
-    challenge: 'challenge', demon: 'demon', rank: 'rank', guild: 'guild', worldBoss: 'worldBoss', bond: 'bondCodex', bazhen: 'bazhen', cityWar: 'cityWar' };
+    duel: 'duel', challenge: 'challenge', demon: 'demon', rank: 'rank', guild: 'guild', worldBoss: 'worldBoss', bond: 'bondCodex', bazhen: 'bazhen', cityWar: 'cityWar' };
 
   function goScene(name, params) {
     if (currentScene === 'wheel' && name !== 'wheel' && App.Scenes.wheel && App.Scenes.wheel.isSpinning && App.Scenes.wheel.isSpinning()) {
@@ -53,7 +53,7 @@
     '军师锦囊：点击下方兵种卡源源不断派兵推进，步盾在前、弓法在后可大幅降低战损',
     '军师锦囊：占领战场中央【辎重矿】可额外获得每秒木材与粮草补给，形成兵海压制',
     '军师锦囊：名将怒气蓄满后点击左下头像即可施放绝技，关键时刻一锤定音',
-    '军师锦囊：前往【演武营】操练升级中军主营、守御箭垒与五军兵种，全军战力飙升',
+    '军师锦囊：前往【练兵营】升级中军主营、守御箭垒与五军兵种，提升全军战力',
     '军师锦囊：击败关卡守将后可帐前礼贤招降，即使暂未归顺也会累积保底赏识度',
   ];
 
@@ -253,6 +253,16 @@
     return stateObj.promise;
   }
 
+  function enterAfterAuth() {
+    App.Platform.setupShareMenu(() => {
+      const titles = (App.Config.INVITE && App.Config.INVITE.shareTitles) || [];
+      return { title: titles[0] || '群英志', query: 'inviter=' + (App.State.getProfile().playerId || '') };
+    });
+    // 没起过名号的玩家（包括老玩家）必须先起名
+    goScene(!App.State.getProfile().named ? 'name' : (App.State.get().factionId ? 'map' : 'faction'));
+    markDirty(400);
+  }
+
   let connecting = false;
   const MIN_SPLASH_MS = 1100;
   function connect() {
@@ -263,17 +273,16 @@
     const inviter = App.Platform.getLaunchQuery().inviter;
     if (inviter && /^\d{6,12}$/.test(String(inviter))) App.Platform.saveStorage(KEY_INVITER, String(inviter));
     App.API.boot().then((ok) => {
-      const waitMs = ok ? Math.max(0, MIN_SPLASH_MS - (Date.now() - splashStart)) : 0;
+      const waitMs = ok === true ? Math.max(0, MIN_SPLASH_MS - (Date.now() - splashStart)) : 0;
       setTimeout(() => {
         connecting = false;
         if (App.Compliance && !App.Compliance.hasAgreed()) return;
-        if (ok) {
-          App.Platform.setupShareMenu(() => {
-            const titles = (App.Config.INVITE && App.Config.INVITE.shareTitles) || [];
-            return { title: titles[0] || '群英志', query: 'inviter=' + (App.State.getProfile().playerId || '') };
-          });
-          // 没起过名号的玩家（包括老玩家）必须先起名
-          goScene(!App.State.getProfile().named ? 'name' : (App.State.get().factionId ? 'map' : 'faction'));
+        if (ok === 'need_auth') {
+          if (typeof window !== 'undefined' && window.SiXiangWebAuth && window.SiXiangWebAuth.open) {
+            window.SiXiangWebAuth.open(() => enterAfterAuth());
+          }
+        } else if (ok) {
+          enterAfterAuth();
         }
         markDirty(400);
       }, waitMs);
@@ -293,7 +302,7 @@
       skyG.addColorStop(0.55, '#241208');
       skyG.addColorStop(1, '#140a05');
       ctx.fillStyle = skyG;
-      ctx.fillRect(0, 0, W, H);
+      App.Platform.fillScreen(ctx);
 
       const mapBg = (App.Assets && App.Assets.get) ? App.Assets.get('bg_map') : null;
       if (mapBg) {
@@ -309,7 +318,7 @@
       glow.addColorStop(0.6, 'rgba(120, 53, 15, 0.12)');
       glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, W, H);
+      App.Platform.fillScreen(ctx);
 
       // 2. 远黛水墨群山剪影（纯矢量即时绘制，首帧零等待即具古风画卷意境）
       const drawRidge = (baseY, amp, freq, phase, col) => {
@@ -625,7 +634,7 @@
 
       // 1. 九州古卷暗金玄墨底图 + 烽火流萤粒子
       ctx.fillStyle = '#140a05';
-      ctx.fillRect(0, 0, W, H);
+      App.Platform.fillScreen(ctx);
       const mapBg = (App.Assets && App.Assets.get) ? App.Assets.get('bg_map') : null;
       if (mapBg) {
         ctx.save();
@@ -640,7 +649,7 @@
       radG.addColorStop(0.55, 'rgba(42, 18, 8, 0.72)');
       radG.addColorStop(1, 'rgba(12, 6, 3, 0.95)');
       ctx.fillStyle = radG;
-      ctx.fillRect(0, 0, W, H);
+      App.Platform.fillScreen(ctx);
 
       // 飘升战火金星粒子
       for (let i = 0; i < 22; i++) {
@@ -871,10 +880,23 @@
         movedDist += Math.hypot(dx, dy);
         if (movedDist > 6 && App.Compliance && App.Compliance.isOpen()) {
           App.Compliance.onDrag(dx, dy);
-        } else if (movedDist > 6 && y < 380) {
-          const sc = App.Scenes[currentScene];
-          if (sc && sc.onDrag) sc.onDrag(dx, dy);
+        } else if (movedDist > 6) {
+          const isBattleLike = currentScene === 'battle' || currentScene === 'duel';
+          if (!isBattleLike || y < 380) {
+            const sc = App.Scenes[currentScene];
+            if (sc && sc.onDrag) sc.onDrag(dx, dy, x, y);
+          }
         }
+      },
+      onWheel: (deltaY) => {
+        markDirty(300);
+        if (App.Platform.adOverlay.active) return;
+        if (App.Compliance && App.Compliance.isOpen()) {
+          App.Compliance.onDrag(0, -deltaY * 0.6);
+          return;
+        }
+        const sc = App.Scenes[currentScene];
+        if (sc && sc.onDrag) sc.onDrag(0, -deltaY * 0.6);
       },
       onUp: (x, y) => {
         pointerDown = false;
@@ -892,7 +914,7 @@
 
     function needsFullFps(now) {
       if (pointerDown || now < dirtyUntil) return true;
-      if (currentScene === 'battle' || currentScene === 'battleLoading' || currentScene === 'loading') return true;
+      if (currentScene === 'battle' || currentScene === 'duel' || currentScene === 'battleLoading' || currentScene === 'loading') return true;
       if (App.Platform.adOverlay.active || (App.Platform.inputOverlay && App.Platform.inputOverlay.active)) return true;
       if (App.UI.hasActiveOverlay && App.UI.hasActiveOverlay()) return true;
       if (currentScene === 'wheel' && App.Scenes.wheel && App.Scenes.wheel.isSpinning && App.Scenes.wheel.isSpinning()) return true;

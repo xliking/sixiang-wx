@@ -11,7 +11,7 @@
   function render(ctx) {
     const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
     ctx.fillStyle = '#1b140d';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.UI.drawPanel(ctx, W / 2 - 250, 108, 500, 276, { r: 16, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2.4 });
     ctx.save();
     ctx.textAlign = 'center';

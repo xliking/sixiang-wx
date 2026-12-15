@@ -121,7 +121,7 @@
     const st = App.State.get();
 
     ctx.fillStyle = '#d9c08c';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
     App.UI.drawPanel(ctx, 16, 58, W - 32, 474, { r: 14, bg: '#2c160c', border: '#d4a34b', lineWidth: 2.5 });
@@ -373,7 +373,7 @@
         rx + 32,
         282
       );
-      ctx.fillStyle = '#e9d5ff';
+      ctx.fillStyle = '#fde68a';
       ctx.font = '11px "PingFang SC", sans-serif';
       ctx.fillText(
         `史诗紫品率：${rates.epicPct.toFixed(1)}%   ·   普通军需率：${rates.commPct.toFixed(1)}%   （持有 ${st.ingot || 0} 元宝）`,
@@ -389,7 +389,7 @@
       const wEpic = Math.round((bw * rates.epicPct) / 100);
       ctx.fillStyle = '#f59e0b';
       ctx.fillRect(bx, by, wGold, bh);
-      ctx.fillStyle = '#9333ea';
+      ctx.fillStyle = '#c27820';
       ctx.fillRect(bx + wGold, by, wEpic, bh);
       ctx.fillStyle = '#475569';
       ctx.fillRect(bx + wGold + wEpic, by, Math.max(0, bw - wGold - wEpic), bh);

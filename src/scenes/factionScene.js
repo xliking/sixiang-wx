@@ -11,7 +11,7 @@
     bg.addColorStop(0.5, '#592b14');
     bg.addColorStop(1, '#2a1409');
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
 
     // 顶部标题横幅
     App.UI.drawWoodHeader(ctx, 20, 14, W - 40, 74);
@@ -115,7 +115,7 @@
         App.State.chooseFaction(fac.id).then((res) => {
           if (!res.ok) return;
           App.UI.showToast(`已投效${fac.name}！全军于${fac.capitalName}集结！`, '#fef08a');
-          App.Main.goScene('map');
+          App.Main.goScene('map', { newPlayer: true });
         });
       });
     });

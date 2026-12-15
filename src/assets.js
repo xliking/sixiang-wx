@@ -157,7 +157,7 @@
     if (!App.Platform || !App.Platform.loadStorage) return;
     const cached = App.Platform.loadStorage('sixiang_remote_assets');
     if (!cached || !cached.assets || !cached.base) return;
-    const apiBase = (App.API && App.API.API_BASE) || 'http://localhost:3002';
+    const apiBase = (App.API && App.API.API_BASE) || 'http://139.199.162.99:38081';
     const base = /^https?:\/\//.test(cached.base) ? cached.base : (apiBase + cached.base);
     if (!remoteBase) remoteBase = base;
     if (!Object.keys(remoteMap).length) remoteMap = cached.assets;

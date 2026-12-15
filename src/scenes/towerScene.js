@@ -44,22 +44,24 @@
 
   function render(ctx) {
     const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : { panelLeft: 16, panelRight: W - 16, panelW: W - 32, centerX: W / 2 };
+    const PX = safe.panelLeft, PR = safe.panelRight, PW = safe.panelW;
     const st = App.State.get(), t = App.Config.TOWER;
     const myPower = App.State.getTeamPower();
 
     ctx.fillStyle = '#c8ad78';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
-    // 满高外框大画板（y=58..532，移除底部留白与我方战力胶囊）
-    App.UI.drawPanel(ctx, 16, 58, W - 32, 474, { r: 14, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
-    App.UI.drawPanel(ctx, 26, 66, W - 52, 42, { r: 10, bg: '#451a03', border: '#d4a34b', lineWidth: 1.8 });
+    // 满宽外框大画板（1:1 真响应式，严丝合缝铺满安全区）
+    App.UI.drawPanel(ctx, PX, 58, PW, 474, { r: 14, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
+    App.UI.drawPanel(ctx, PX + 10, 66, PW - 20, 42, { r: 10, bg: '#451a03', border: '#d4a34b', lineWidth: 1.8 });
 
     const maxFloor = t.maxFloor || 200;
     const cleared = st.towerFloor || 0, next = cleared + 1, top = cleared >= maxFloor;
     const towerIcon = App.Assets.get('icon_tower');
     if (towerIcon) {
-      ctx.drawImage(towerIcon, 34, 70, 34, 34);
+      ctx.drawImage(towerIcon, PX + 18, 70, 34, 34);
     }
 
     ctx.save();
@@ -67,13 +69,13 @@
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fef08a';
     ctx.font = 'bold 16.5px "PingFang SC", serif';
-    ctx.fillText(`铜雀天梯 · 已登临 ${cleared} / ${maxFloor} 层`, 76, 87);
+    ctx.fillText(`铜雀天梯 · 已登临 ${cleared} / ${maxFloor} 层`, PX + 60, 87);
     ctx.restore();
 
     const idleDone = st.towerIdleDate === todayKey();
     App.UI.drawButton(
       ctx,
-      W - 284,
+      PR - 268,
       72,
       204,
       30,
@@ -88,15 +90,17 @@
       () => App.State.towerIdle()
     );
 
-    App.UI.drawCloseButton(ctx, W - 66, 71, 32, () => App.Main.goScene('map'));
+    App.UI.drawCloseButton(ctx, PR - 50, 71, 32, () => App.Main.goScene('map'));
 
-    // ================= 左侧：6 层递进古铜飞檐塔阶列表（铺满 y=116..520） =================
+    // ================= 左侧：6 层递进古铜飞檐塔阶列表（自适应宽度） =================
+    const leftX = PX + 10;
+    const leftW = Math.min(430, Math.round(PW * 0.41));
     for (let i = 0; i < 6; i++) {
       const f = floorInfo(next + 5 - i), y = 116 + i * 68, cur = f.floor === next;
       if (f.floor > maxFloor) continue;
       const isBossFloor = !!f.lineup;
 
-      App.UI.drawPanel(ctx, 26, y, 376, 60, {
+      App.UI.drawPanel(ctx, leftX, y, leftW, 60, {
         r: 10,
         bg: cur ? '#7c2d12' : (isBossFloor ? '#451a03' : '#fff7e0'),
         border: cur ? '#facc15' : (isBossFloor ? '#d97706' : '#a16207'),
@@ -105,35 +109,35 @@
 
       ctx.save();
       ctx.fillStyle = cur ? '#f59e0b' : (isBossFloor ? '#b45309' : '#78350f');
-      App.UI.roundRect(ctx, 36, y + 11, 68, 38, 7);
+      App.UI.roundRect(ctx, leftX + 10, y + 11, 68, 38, 7);
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fffbeb';
       ctx.font = 'bold 13px "PingFang SC", sans-serif';
-      ctx.fillText(`第${f.floor}层`, 70, y + 30);
+      ctx.fillText(`第${f.floor}层`, leftX + 44, y + 30);
 
       ctx.textAlign = 'left';
       ctx.fillStyle = cur || isBossFloor ? '#fef08a' : '#451a03';
       ctx.font = 'bold 13px "PingFang SC", sans-serif';
-      ctx.fillText(f.lineup ? `★ 名将镇守【${f.lineup.name}】` : '铜雀精锐护卫军', 114, y + 21);
+      ctx.fillText(f.lineup ? `★ 名将镇守【${f.lineup.name}】` : '铜雀精锐护卫军', leftX + 88, y + 21);
 
       ctx.fillStyle = cur || isBossFloor ? '#fed7aa' : '#92400e';
       ctx.font = '11px "PingFang SC", sans-serif';
       ctx.fillText(
         `${f.disaster ? '天象·' + f.disaster.name : '晴空校场'}${f.goldEquip ? ' · ★必掉神装' : ''}`,
-        114, y + 41
+        leftX + 88, y + 41
       );
 
       ctx.textAlign = 'right';
       ctx.fillStyle = cur ? '#86efac' : (isBossFloor ? '#fde68a' : '#b45309');
       ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
-      ctx.fillText(`战力 ${f.power}`, 392, y + 30);
+      ctx.fillText(`战力 ${f.power}`, leftX + leftW - 12, y + 30);
       ctx.restore();
     }
 
-    // ================= 右侧：当前挑战层手绘铜雀台画卷 + 守将与奖励详情（rh=404） =================
-    const rx = 414, ry = 116, rw = W - 440, rh = 404;
+    // ================= 右侧：当前挑战层手绘铜雀台画卷 + 守将与奖励详情（铺满至 PR） =================
+    const rx = leftX + leftW + 12, ry = 116, rw = PR - 10 - rx, rh = 404;
     App.UI.drawPanel(ctx, rx, ry, rw, rh, { r: 12, bg: '#2c1609', border: '#d4a34b', lineWidth: 2 });
 
     if (top) {

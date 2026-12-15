@@ -568,7 +568,7 @@
     const W = App.Platform.LOGICAL_W;
     const H = App.Platform.LOGICAL_H;
     ctx.fillStyle = '#c8ad78';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
     App.UI.drawPanel(ctx, 16, 58, W - 32, 474, { r: 14, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
     drawTabs(ctx, W);

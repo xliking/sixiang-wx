@@ -190,7 +190,7 @@
       const btn = (text, grad, fn) => { bx -= 74; App.UI.drawButton(ctx, bx, y + 4, 68, 24, text, { r: 6, grad, border: '#fef3c7', fontSize: 11 }, fn); };
       if (mine.role > m.role && mine.role >= 1) btn('请离', ['#dc2626', '#991b1b'], () => op('kick', body));
       if (mine.role === 2) {
-        btn('转让盟主', ['#7c3aed', '#5b21b6'], () => {
+        btn('转让盟主', ['#7c3aed', '#78350f'], () => {
           App.Platform.promptText(`确认把盟主之位转让给 ${m.name}？请输入：转让`, (text) => { if (String(text).trim() === '转让') op('transfer', body); });
         });
         btn(m.role === 1 ? '撤销长老' : '任命长老', ['#0369a1', '#0c4a6e'], () => op('role', { playerId: m.playerId, elder: m.role !== 1 }));
@@ -267,7 +267,7 @@
     const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
     const dark = mine && mine.guild && tab === 'boss';
     ctx.fillStyle = dark ? '#180b07' : '#c8ad78';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
     App.UI.drawPanel(ctx, 26, 58, W - 52, 474, { r: 14, bg: dark ? '#2c150e' : '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
     App.UI.drawPanel(ctx, 36, 66, W - 72, 42, { r: 10, bg: '#451a03', border: '#d4a34b', lineWidth: 1.8 });

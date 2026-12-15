@@ -1,12 +1,11 @@
 (function (root) {
   const App = (root.SiXiang = root.SiXiang || {});
 
-  let tab = 'bonds'; // bonds | combos | symbols | stratagems | resonance
+  let tab = 'bonds'; // bonds | combos | symbols | resonance
   let catFilter = 'all'; // all | active | ready | shu | wei | wu | qun | cross
   let comboCatFilter = 'all';
   let page = 0;
   let comboPage = 0;
-  let stratPage = 0;
 
   const CAT_TABS = [
     { id: 'all', label: '全部羁绊' },
@@ -23,7 +22,7 @@
     shu: '#16a34a',
     wei: '#2563eb',
     wu: '#dc2626',
-    qun: '#9333ea',
+    qun: '#c27820',
     cross: '#d97706',
   };
   const CAT_NAMES = {
@@ -39,7 +38,6 @@
     if (p.tab) tab = p.tab;
     page = 0;
     comboPage = 0;
-    stratPage = 0;
   }
 
   function formatBonusTags(b, full) {
@@ -374,128 +372,6 @@
     });
   }
 
-  function drawStratagemsTab(ctx, W) {
-    const st = App.State.get();
-    const stCfg = App.Config.STRATAGEMS || {};
-    const cardsMap = stCfg.cards || {};
-    const weathers = stCfg.weathers || [];
-    const lvs = st.stratagemLvs || {};
-    const equipped = App.State.getEquippedStratagems ? App.State.getEquippedStratagems() : [];
-    const eqIds = equipped.map((c) => c.id);
-    const maxLv = stCfg.maxLevel || 10;
-
-    // 顶部：已装配 2 槽奇兵计略 + 天时地形克制速查
-    App.UI.drawPanel(ctx, 38, 114, W - 76, 62, { r: 9, bg: '#2c1509', border: '#d97706', lineWidth: 1.5 });
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 12.5px "PingFang SC", serif';
-    ctx.fillText(`出战奇兵计略槽（战力 +${App.State.getStratagemPower ? App.State.getStratagemPower() : 0}）：`, 52, 134);
-
-    eqIds.forEach((cid, i) => {
-      const c = cardsMap[cid];
-      if (!c) return;
-      const bx = 266 + i * 168;
-      App.UI.drawPanel(ctx, bx, 120, 158, 28, { r: 6, bg: c.bg || '#7c2d12', border: c.color || '#fde047', lineWidth: 1.5 });
-      ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
-      ctx.fillText(`${i + 1}槽：${c.name} Lv.${lvs[cid] || 1}`, bx + 10, 138);
-    });
-
-    ctx.fillStyle = '#fed7aa';
-    ctx.font = '10px "PingFang SC", sans-serif';
-    const wSummary = weathers.map((w) => `${w.name.split('·')[0]}(${w.desc.split('：')[1] || w.desc})`).slice(0, 3).join('  |  ');
-    ctx.fillText(`天时地利：${wSummary}`, 52, 162, W - 104);
-    ctx.restore();
-
-    // 下方：8 张计略卡分页展示（每页 4 张，2×2）
-    const cardList = Object.values(cardsMap);
-    const perPage = 4;
-    const totalP = Math.max(1, Math.ceil(cardList.length / perPage));
-    if (stratPage >= totalP) stratPage = totalP - 1;
-    App.UI.drawPagination(ctx, W - 268, 121, 224, 24, stratPage, totalP, (np) => { stratPage = np; }, { bg: '#5c2c16', border: '#f59e0b' });
-
-    const cw = 436, ch = 164, gapX = 12, gapY = 10;
-    cardList.slice(stratPage * perPage, (stratPage + 1) * perPage).forEach((card, idx) => {
-      const col = idx % 2;
-      const row = Math.floor(idx / 2);
-      const x = 38 + col * (cw + gapX);
-      const y = 184 + row * (ch + gapY);
-      const lv = Math.max(1, Number(lvs[card.id]) || 1);
-      const slotIdx = eqIds.indexOf(card.id);
-      const inSlot = slotIdx >= 0;
-      const goldCost = (stCfg.upGoldBase || 2200) + (lv - 1) * (stCfg.upGoldStep || 1600);
-      const soulCost = (stCfg.upSoulBase || 70) + (lv - 1) * (stCfg.upSoulStep || 50);
-      const synWeather = weathers.find((w) => w.id === card.synergyWeather);
-
-      App.UI.drawPanel(ctx, x, y, cw, ch, {
-        r: 11,
-        bg: inSlot ? '#291509' : '#fff8e6',
-        border: inSlot ? '#facc15' : (card.color || '#a16207'),
-        lineWidth: inSlot ? 2.2 : 1.4,
-      });
-
-      // 左侧计略印章
-      ctx.save();
-      App.UI.roundRect(ctx, x + 12, y + 12, 50, 50, 10);
-      ctx.fillStyle = card.bg || '#7c2d12';
-      ctx.fill();
-      ctx.strokeStyle = card.color || '#fde047';
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 22px "PingFang SC", serif';
-      ctx.fillText(card.glyph || '谋', x + 37, y + 37);
-
-      ctx.textAlign = 'left';
-      ctx.fillStyle = inSlot ? '#fef08a' : '#451a03';
-      ctx.font = 'bold 15px "PingFang SC", serif';
-      ctx.fillText(`${card.name}  Lv.${lv}/${maxLv}`, x + 72, y + 24);
-
-      ctx.fillStyle = inSlot ? '#86efac' : '#9a3412';
-      ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-      ctx.fillText(
-        `耗军略 ${card.cost} · 冷却 ${card.cd}s${synWeather ? ' · 契合【' + synWeather.name.split('·')[0] + '】' : ''}`,
-        x + 72, y + 46, cw - 84
-      );
-
-      ctx.fillStyle = inSlot ? '#e2e8f0' : '#57301a';
-      ctx.font = '10.8px "PingFang SC", sans-serif';
-      ctx.textBaseline = 'alphabetic';
-      App.UI.drawWrappedText(ctx, card.desc || '', x + 14, y + 82, cw - 28, 16, 'left');
-      ctx.restore();
-
-      // 底部操作按钮：装配 1号槽 / 装配 2号槽 / 研习升级
-      const btnY = y + ch - 38;
-      if (inSlot) {
-        App.UI.drawButton(ctx, x + 14, btnY, 172, 28, `✓ 已装配于 ${slotIdx + 1} 号计略槽`, {
-          r: 6, grad: ['#15803d', '#166534'], border: '#bbf7d0', fontSize: 10.5, disabled: true,
-        }, () => {});
-      } else {
-        App.UI.drawButton(ctx, x + 14, btnY, 84, 28, '装入1号槽', {
-          r: 6, grad: ['#0369a1', '#0c4a6e'], border: '#bae6fd', fontSize: 10.5,
-        }, () => {
-          const next = [card.id, eqIds[1] || eqIds[0]].filter((v, i, a) => v && a.indexOf(v) === i);
-          App.State.equipStratagems(next);
-        });
-        App.UI.drawButton(ctx, x + 104, btnY, 84, 28, '装入2号槽', {
-          r: 6, grad: ['#0369a1', '#0c4a6e'], border: '#bae6fd', fontSize: 10.5,
-        }, () => {
-          const first = eqIds[0] || card.id;
-          const next = first === card.id ? [card.id] : [first, card.id];
-          App.State.equipStratagems(next);
-        });
-      }
-
-      App.UI.drawButton(ctx, x + 198, btnY, cw - 212, 28, lv >= maxLv ? '已研习满级' : `研习升级 (${goldCost}铜+${soulCost}魂)`, {
-        r: 6, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 10.2,
-        disabled: lv >= maxLv || st.gold < goldCost || st.soul < soulCost,
-      }, () => App.State.upgradeStratagem(card.id));
-    });
-  }
-
   function drawResonanceTab(ctx, W) {
     const lb = App.State.getLineupBondSummary ? App.State.getLineupBondSummary() : {};
     const facRes = (App.Config.BONDS && App.Config.BONDS.factionResonance) || [];
@@ -732,7 +608,7 @@
   function render(ctx) {
     const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
     ctx.fillStyle = '#c8ad78';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
     App.UI.drawPanel(ctx, 22, 58, W - 44, 474, { r: 14, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
@@ -743,12 +619,12 @@
       { id: 'bonds', label: '📜 宿命将星谱' },
       { id: 'combos', label: '⚔ 合击无双谱' },
       { id: 'symbols', label: '☯ 四象流派谱' },
-      { id: 'stratagems', label: '⚡ 奇兵计略卡' },
       { id: 'resonance', label: '⚑ 阵营共鸣' },
     ];
+    const tabWidth = (W - 226) / topTabs.length;
     topTabs.forEach((t, i) => {
       const on = tab === t.id;
-      App.UI.drawButton(ctx, 40 + i * 144, 72, 138, 30, t.label, {
+      App.UI.drawButton(ctx, 40 + i * tabWidth, 72, tabWidth - 6, 30, t.label, {
         r: 7,
         grad: on ? ['#d97706', '#92400e'] : ['#5c2c16', '#3b1d0e'],
         border: on ? '#fef08a' : '#a16207',
@@ -762,7 +638,6 @@
 
     if (tab === 'combos') drawCombosTab(ctx, W);
     else if (tab === 'symbols') drawFourSymbolsTab(ctx, W);
-    else if (tab === 'stratagems') drawStratagemsTab(ctx, W);
     else if (tab === 'resonance') drawResonanceTab(ctx, W);
     else drawBondsTab(ctx, W);
   }

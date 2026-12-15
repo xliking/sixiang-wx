@@ -341,72 +341,226 @@
     App.UI.addHit(0, 0, W, H, () => {}, { silent: true });
     ctx.save();
     ctx.fillStyle = 'rgba(8, 4, 2, 0.78)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     ctx.restore();
 
-    const pw = 620, ph = 396;
+    const pw = 548, ph = 340;
     const px = Math.round((W - pw) / 2), py = Math.round((H - ph) / 2);
 
-    App.UI.drawPanel(ctx, px, py, pw, ph, { r: 16, bg: '#f4e6c4', border: '#b45309', lineWidth: 2.6 });
-    App.UI.drawWoodHeader(ctx, px + 12, py + 10, pw - 24, 44);
-
     ctx.save();
+    // 弹窗外柔光投影
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 8;
+    const bgG = ctx.createLinearGradient(px, py, px, py + ph);
+    bgG.addColorStop(0, '#fbf3df');
+    bgG.addColorStop(0.55, '#f2e0ba');
+    bgG.addColorStop(1, '#e7cca0');
+    App.UI.roundRect(ctx, px, py, pw, ph, 14);
+    ctx.fillStyle = bgG;
+    ctx.fill();
+    ctx.restore();
+
+    // 外鎏金边 + 内细金线 + 四角古风角饰
+    ctx.save();
+    App.UI.roundRect(ctx, px, py, pw, ph, 14);
+    ctx.strokeStyle = '#b98432';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    App.UI.roundRect(ctx, px + 5, py + 5, pw - 10, ph - 10, 10);
+    ctx.strokeStyle = 'rgba(180, 122, 42, 0.34)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // 四角古风回纹 L 角饰
+    ctx.strokeStyle = 'rgba(180, 122, 42, 0.65)';
+    ctx.lineWidth = 1.6;
+    const cOff = 10, cLen = 10;
+    const corners = [
+      [px + cOff, py + cOff, 1, 1],
+      [px + pw - cOff, py + cOff, -1, 1],
+      [px + cOff, py + ph - cOff, 1, -1],
+      [px + pw - cOff, py + ph - cOff, -1, -1],
+    ];
+    corners.forEach(([cx, cy, dx, dy]) => {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + dy * cLen);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx + dx * cLen, cy);
+      ctx.stroke();
+    });
+
+    // 顶部暗檀鎏金标题横幅
+    const hx = px + 14, hy = py + 12, hw = pw - 28, hh = 36;
+    const hdrG = ctx.createLinearGradient(hx, hy, hx, hy + hh);
+    hdrG.addColorStop(0, '#4d2511');
+    hdrG.addColorStop(0.55, '#331709');
+    hdrG.addColorStop(1, '#230f05');
+    App.UI.roundRect(ctx, hx, hy, hw, hh, 9);
+    ctx.fillStyle = hdrG;
+    ctx.fill();
+    ctx.strokeStyle = '#d4a046';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // 标题栏顶部微光
+    App.UI.roundRect(ctx, hx + 2, hy + 1.5, hw - 4, 14, 7);
+    const sheen = ctx.createLinearGradient(hx, hy, hx, hy + 15);
+    sheen.addColorStop(0, 'rgba(254, 240, 138, 0.14)');
+    sheen.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = sheen;
+    ctx.fill();
+
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 18px "PingFang SC", "STKaiti", serif';
-    ctx.fillText('用户服务协议与隐私保护指引', px + pw / 2, py + 32);
+    ctx.font = 'bold 15.5px "PingFang SC", "STKaiti", serif';
+    ctx.fillText('用户服务协议与隐私保护指引', px + pw / 2, hy + hh / 2 + 0.5);
+    // 两侧菱形金饰
+    ctx.fillStyle = '#d8a448';
+    ctx.font = '10px sans-serif';
+    ctx.fillText('◆', px + pw / 2 - 118, hy + hh / 2 + 0.5);
+    ctx.fillText('◆', px + pw / 2 + 118, hy + hh / 2 + 0.5);
 
-    // 内容说明内框
-    const bx = px + 20, by = py + 64, bw = pw - 40, bh = 206;
-    App.UI.drawPanel(ctx, bx, by, bw, bh, { r: 10, bg: '#fff8e7', border: '#c9a66b', lineWidth: 1.2 });
+    // 内容宣纸内卡片
+    const bx = px + 18, by = py + 56, bw = pw - 36, bh = 166;
+    const cardG = ctx.createLinearGradient(bx, by, bx, by + bh);
+    cardG.addColorStop(0, '#fffdf7');
+    cardG.addColorStop(1, '#faf1dc');
+    App.UI.roundRect(ctx, bx, by, bw, bh, 9);
+    ctx.fillStyle = cardG;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(196, 152, 86, 0.62)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
 
     ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = '#451a03';
-    ctx.font = 'bold 13px "PingFang SC", sans-serif';
-    ctx.fillText('欢迎主公莅临《群英志》！在开始体验前，请您审阅并知悉：', bx + 16, by + 22);
+    ctx.font = 'bold 12px "PingFang SC", sans-serif';
+    ctx.fillText('欢迎主公莅临《群英志》！在开始体验前，请您审阅并知悉：', bx + 14, by + 18);
 
+    // 渐变细金分割线
+    const divG = ctx.createLinearGradient(bx + 14, 0, bx + bw - 14, 0);
+    divG.addColorStop(0, 'rgba(196, 146, 68, 0.45)');
+    divG.addColorStop(0.7, 'rgba(196, 146, 68, 0.20)');
+    divG.addColorStop(1, 'rgba(196, 146, 68, 0)');
+    ctx.fillStyle = divG;
+    ctx.fillRect(bx + 14, by + 30, bw - 28, 1);
+
+    // 3 条结构化条款（左侧圆章序号 + 正文）
     const bullets = [
-      '1. 云端存档保护：在您同意后，我们将通过微信登录标识（OpenID）为您建立并实时同步云端游戏进度，同意前不会发起登录或收集任何个人信息。',
-      '2. 交互与缓存：仅在您主动起名、提交反馈或点击复制 ID 时使用键盘输入与剪贴板写入，并在本地缓存静态配置与图片以节省您的流量。',
-      '3. 纯免费与隐私安全：本作为无内购充值的纯免费策略小游戏，绝不收集手机号、通讯录、精确位置、相册或麦克风等无关敏感权限。',
+      '云端存档保护：在您同意后，我们将通过微信登录标识（OpenID）为您建立并实时同步云端游戏进度，同意前不会发起登录或收集任何个人信息。',
+      '交互与缓存：仅在您主动起名、提交反馈或点击复制 ID 时使用键盘输入与剪贴板写入，并在本地缓存静态配置与图片以节省您的流量。',
+      '纯免费与隐私安全：本作为无内购充值的纯免费策略小游戏，绝不收集手机号、通讯录、精确位置、相册或麦克风等无关敏感权限。',
     ];
-    ctx.font = '12px "PingFang SC", sans-serif';
-    ctx.fillStyle = '#5c2c16';
     let curY = by + 46;
-    bullets.forEach((line) => {
-      curY = App.UI.drawWrappedText(ctx, line, bx + 16, curY, bw - 32, 18.5, 'left') + 4;
+    bullets.forEach((line, idx) => {
+      // 序号古风圆章
+      const sx = bx + 22, sy = curY + 2;
+      const sealG = ctx.createLinearGradient(sx, sy - 8, sx, sy + 8);
+      sealG.addColorStop(0, '#c26a1b');
+      sealG.addColorStop(1, '#853810');
+      ctx.beginPath();
+      ctx.arc(sx, sy, 8, 0, Math.PI * 2);
+      ctx.fillStyle = sealG;
+      ctx.fill();
+      ctx.strokeStyle = '#fde68a';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+      ctx.fillStyle = '#fffbeb';
+      ctx.font = 'bold 9.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(idx + 1), sx, sy + 0.5);
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.font = '11.5px "PingFang SC", sans-serif';
+      ctx.fillStyle = '#5c3a21';
+      curY = App.UI.drawWrappedText(ctx, line, bx + 37, curY + 6, bw - 50, 17, 'left') + 5;
     });
-    ctx.restore();
 
-    // 协议全文快捷书签行
-    const linkY = py + 280;
-    const tabW = 216, tabGap = 24;
+    // 协议全文轻量淡金胶囊链接（不与底部主按钮抢视觉）
+    const linkY = py + 232;
+    const tabW = 148, tabH = 24, tabGap = 16;
     const startX = px + Math.round((pw - (tabW * 2 + tabGap)) / 2);
-    App.UI.drawButton(ctx, startX, linkY, tabW, 32, '查阅《用户服务协议》', {
-      r: 7, bg: '#6b381b', border: '#d4a34b', fontSize: 12,
-    }, () => openDoc('terms'));
-    App.UI.drawButton(ctx, startX + tabW + tabGap, linkY, tabW, 32, '查阅《隐私保护指引》', {
-      r: 7, bg: '#6b381b', border: '#d4a34b', fontSize: 12,
-    }, () => openDoc('privacy'));
+    const drawLinkPill = (lx, label, docKey) => {
+      App.UI.roundRect(ctx, lx, linkY, tabW, tabH, 12);
+      ctx.fillStyle = 'rgba(180, 120, 42, 0.11)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(168, 108, 36, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#7c3412';
+      ctx.font = 'bold 11px "PingFang SC", sans-serif';
+      ctx.fillText(`${label} ›`, lx + tabW / 2, linkY + tabH / 2 + 0.5);
+      App.UI.addHit(lx, linkY - 2, tabW, tabH + 4, () => openDoc(docKey));
+    };
+    drawLinkPill(startX, '查阅《用户服务协议》', 'terms');
+    drawLinkPill(startX + tabW + tabGap, '查阅《隐私保护指引》', 'privacy');
 
-    ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#78350f';
-    ctx.font = '11px "PingFang SC", sans-serif';
-    ctx.fillText('点击下方“同意并进入游戏”，即表示您已阅读并同意上述《用户服务协议》与《隐私保护指引》', px + pw / 2, py + 327);
+    ctx.fillStyle = '#8c5828';
+    ctx.font = '10.5px "PingFang SC", sans-serif';
+    ctx.fillText('点击“同意并进入游戏”，即表示您已阅读并同意上述协议与指引', px + pw / 2, py + 270);
+
+    // 底部双按钮：左柔和宣纸次按钮，右朱砂鎏金主按钮
+    const btnY = py + 287;
+    const declineW = 112, agreeW = 156, btnH = 34, btnGap = 18;
+    const btnStartX = px + Math.round((pw - (declineW + btnGap + agreeW)) / 2);
+
+    // 暂不同意（柔和暖金次级按钮，与卷轴配色统一）
+    const decG = ctx.createLinearGradient(btnStartX, btnY, btnStartX, btnY + btnH);
+    decG.addColorStop(0, '#efe1c6');
+    decG.addColorStop(1, '#dbc49d');
+    App.UI.roundRect(ctx, btnStartX, btnY, declineW, btnH, 9);
+    ctx.fillStyle = decG;
+    ctx.fill();
+    ctx.strokeStyle = '#a88454';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = '#5c3b1e';
+    ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
+    ctx.fillText('暂不同意', btnStartX + declineW / 2, btnY + btnH / 2 + 0.5);
+    App.UI.addHit(btnStartX, btnY, declineW, btnH, handleDecline);
+
+    // 同意并进入游戏（朱砂鎏金立体主按钮）
+    const agreeX = btnStartX + declineW + btnGap;
+    ctx.save();
+    ctx.shadowColor = 'rgba(124, 45, 18, 0.35)';
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 2;
+    const agG = ctx.createLinearGradient(agreeX, btnY, agreeX, btnY + btnH);
+    agG.addColorStop(0, '#cf5b17');
+    agG.addColorStop(1, '#922c0c');
+    App.UI.roundRect(ctx, agreeX, btnY, agreeW, btnH, 9);
+    ctx.fillStyle = agG;
+    ctx.fill();
     ctx.restore();
 
-    // 底部【暂不同意】与【同意并进入游戏】双按钮
-    const btnY = py + 342;
-    App.UI.drawButton(ctx, px + 96, btnY, 176, 42, '暂不同意', {
-      r: 10, bg: '#6b635b', border: '#d6d3d1', fontSize: 14,
-    }, handleDecline);
+    // 主按钮顶部高光
+    App.UI.roundRect(ctx, agreeX + 2, btnY + 1.5, agreeW - 4, 14, 7);
+    const agShine = ctx.createLinearGradient(agreeX, btnY, agreeX, btnY + 15);
+    agShine.addColorStop(0, 'rgba(254, 243, 199, 0.24)');
+    agShine.addColorStop(1, 'rgba(254, 243, 199, 0)');
+    ctx.fillStyle = agShine;
+    ctx.fill();
 
-    App.UI.drawButton(ctx, px + pw - 96 - 236, btnY, 236, 42, '同意并进入游戏', {
-      r: 10, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 15,
-    }, handleAgree);
+    App.UI.roundRect(ctx, agreeX, btnY, agreeW, btnH, 9);
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#fffbeb';
+    ctx.font = 'bold 13px "PingFang SC", sans-serif';
+    ctx.fillText('同意并进入游戏', agreeX + agreeW / 2, btnY + btnH / 2 + 0.5);
+    App.UI.addHit(agreeX, btnY, agreeW, btnH, handleAgree);
+
+    ctx.restore();
   }
 
   // ==================== 2. 三合一可滚动《协议与适龄说明》全文阅读器 ====================
@@ -418,7 +572,7 @@
     App.UI.addHit(0, 0, W, H, () => {}, { silent: true });
     ctx.save();
     ctx.fillStyle = 'rgba(8, 4, 2, 0.80)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
     ctx.restore();
 
     const pw = 740, ph = 468;
@@ -569,7 +723,7 @@
 
     ctx.save();
     ctx.fillStyle = 'rgba(8, 4, 2, 0.72)';
-    ctx.fillRect(0, 0, W, H);
+    App.Platform.fillScreen(ctx);
 
     const pw = 440, ph = 216;
     const px = Math.round((W - pw) / 2), py = Math.round((H - ph) / 2);
