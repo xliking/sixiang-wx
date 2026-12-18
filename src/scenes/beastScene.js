@@ -480,7 +480,7 @@
           ctx.fillStyle = '#fde047';
           ctx.font = 'bold 9.5px "PingFang SC", sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(`${tpl.name.slice(0, 4)}+${eq.enhance}`, sx + 39, sy + 71);
+          ctx.fillText(eq.enhance > 0 ? `${tpl.name.slice(0, 4)}+${eq.enhance}` : tpl.name.slice(0, 5), sx + 39, sy + 71);
           ctx.restore();
           App.UI.addHit(sx, sy, 78, 78, () => { selectedEqUid = eq.uid; });
         } else {
@@ -599,7 +599,7 @@
           ctx.fillStyle = '#fde047';
           ctx.font = 'bold 8.5px "PingFang SC", sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(`${tpl.name.slice(0, 4)}+${eq.enhance}`, ix + bSz / 2, iy + bSz - 5, bSz - 4);
+          ctx.fillText(eq.enhance > 0 ? `${tpl.name.slice(0, 4)}+${eq.enhance}` : tpl.name.slice(0, 5), ix + bSz / 2, iy + bSz - 5, bSz - 4);
           ctx.fillStyle = owned ? '#4ade80' : '#94a3b8';
           ctx.font = 'bold 9.5px "PingFang SC", sans-serif';
           ctx.fillText(owned ? '点击穿戴' : '收服后穿', ix + bSz / 2, iy + bSz + 13);

@@ -285,7 +285,7 @@
     ctx.textAlign = 'left';
     ctx.fillStyle = '#451a03';
     ctx.font = 'bold 16px "PingFang SC", sans-serif';
-    ctx.fillText(`${tpl.name} +${selEq.enhance || 0}`, mx + 114, my + 84, mw - 144);
+    ctx.fillText(selEq.enhance > 0 ? `${tpl.name} +${selEq.enhance}` : tpl.name, mx + 114, my + 84, mw - 144);
 
     ctx.fillStyle = q.bg || '#78350f';
     ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
@@ -399,7 +399,7 @@
         grad: act ? ['#d97706', '#92400e'] : ['#2a1409', '#1f0e06'],
         border: act ? '#fef08a' : 'rgba(180, 120, 45, 0.38)',
         color: act ? '#fffbeb' : '#e7d5b8',
-        fontSize: 12,
+        fontSize: 13.5,
       }, () => {
         if (filterTab !== c.id) {
           filterTab = c.id;
@@ -425,7 +425,7 @@
         r: 8,
         grad: showItemCodex ? ['#78350f', '#451a03'] : ['#15803d', '#166534'],
         border: showItemCodex ? '#fde047' : '#86efac',
-        fontSize: 11,
+        fontSize: 12,
       }, () => {
         showItemCodex = !showItemCodex;
         scrollY = 0;
@@ -433,11 +433,11 @@
       });
     } else if (filterTab === 'sets') {
       App.UI.drawButton(ctx, sideX + 8, footBtnY, sideW - 16, 36, '铜钱集市搜集', {
-        r: 8, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 11,
+        r: 8, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 12,
       }, () => App.Main.goScene('shop'));
     } else {
       App.UI.drawButton(ctx, sideX + 8, footBtnY, sideW - 16, 36, '一键卖闲置蓝装', {
-        r: 8, grad: ['#dc2626', '#991b1b'], border: '#fef08a', fontSize: 10.5,
+        r: 8, grad: ['#dc2626', '#991b1b'], border: '#fef08a', fontSize: 11.5,
       }, () => {
         closeModals();
         App.State.sellAllBlueEquips();
@@ -479,13 +479,13 @@
 
       const clipH = innerY + innerH - clipTop - 8;
       const gridW = innerW - 28;
-      const colGap = 9;
-      const cols = Math.max(6, Math.floor((gridW + colGap) / (102 + colGap)));
+      const colGap = 11;
+      const cols = Math.max(4, Math.min(5, Math.floor((gridW + colGap) / (142 + colGap))));
       const cardW = Math.floor((gridW - colGap * (cols - 1)) / cols);
       const startX = innerX + 10;
-      const cardH = 88;
-      const rowGap = 9;
-      const iconSz = 48;
+      const cardH = 124;
+      const rowGap = 11;
+      const iconSz = 70;
       const totalRows = Math.ceil(listIds.length / cols);
       const contentH = totalRows > 0 ? (totalRows * cardH + (totalRows - 1) * rowGap + 6) : 0;
       maxScrollY = Math.max(0, contentH - clipH);
@@ -526,14 +526,14 @@
           const isSel = modalItemId === itemId;
 
           App.UI.drawPanel(ctx, ix, iy, cardW, cardH, {
-            r: 8,
+            r: 10,
             bg: isSel ? '#4d2a14' : '#3b2112',
             border: isSel ? '#fef08a' : (cnt > 0 ? q.color : '#6b4226'),
-            lineWidth: isSel ? 2.2 : 1.3,
+            lineWidth: isSel ? 2.4 : 1.5,
           });
 
           const iconX = ix + Math.round((cardW - iconSz) / 2);
-          const iconY = iy + 6;
+          const iconY = iy + 8;
           ctx.save();
           if (showItemCodex && cnt <= 0) ctx.globalAlpha = 0.58;
           drawItemBoxIcon(ctx, itemId, iconX, iconY, iconSz, isSel);
@@ -542,43 +542,43 @@
           ctx.save();
           if (cnt > 0) {
             const cntStr = `×${cnt}`;
-            ctx.font = 'bold 9px sans-serif';
-            const bw = Math.max(22, Math.ceil(ctx.measureText(cntStr).width) + 8);
-            const bx = ix + cardW - bw - 3, by = iy + 3;
-            App.UI.roundRect(ctx, bx, by, bw, 13, 4);
-            ctx.fillStyle = 'rgba(20, 83, 45, 0.92)';
+            ctx.font = 'bold 11px sans-serif';
+            const bw = Math.max(28, Math.ceil(ctx.measureText(cntStr).width) + 10);
+            const bx = ix + cardW - bw - 4, by = iy + 4;
+            App.UI.roundRect(ctx, bx, by, bw, 18, 5);
+            ctx.fillStyle = 'rgba(20, 83, 45, 0.94)';
             ctx.fill();
             ctx.strokeStyle = '#4ade80';
-            ctx.lineWidth = 0.8;
+            ctx.lineWidth = 1;
             ctx.stroke();
             ctx.fillStyle = '#86efac';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(cntStr, bx + bw / 2, by + 7);
+            ctx.fillText(cntStr, bx + bw / 2, by + 9.5);
           } else if (showItemCodex) {
-            const bx = ix + cardW - 29, by = iy + 3;
-            App.UI.roundRect(ctx, bx, by, 26, 13, 4);
-            ctx.fillStyle = 'rgba(28, 25, 23, 0.82)';
+            const bx = ix + cardW - 36, by = iy + 4;
+            App.UI.roundRect(ctx, bx, by, 32, 18, 5);
+            ctx.fillStyle = 'rgba(28, 25, 23, 0.86)';
             ctx.fill();
             ctx.fillStyle = '#a8a29e';
-            ctx.font = 'bold 8px "PingFang SC", sans-serif';
+            ctx.font = 'bold 10px "PingFang SC", sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText('未得', bx + 13, by + 7);
+            ctx.fillText('未得', bx + 16, by + 9.5);
           }
 
           ctx.textBaseline = 'alphabetic';
           ctx.textAlign = 'center';
           ctx.fillStyle = isSel ? '#ffffff' : '#fef08a';
-          ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-          ctx.fillText(cfg.name.slice(0, 8), ix + cardW / 2, iy + iconSz + 20, cardW - 8);
+          ctx.font = 'bold 13px "PingFang SC", sans-serif';
+          ctx.fillText(cfg.name.slice(0, 8), ix + cardW / 2, iy + iconSz + 26, cardW - 10);
 
           const subTxt = showItemCodex
             ? `估值 ${cfg.sellPrice}`
             : (cfg.cat === 'art_mat' ? '法宝炼材' : (cfg.kind === 'chest' ? '点击开启' : (cfg.kind === 'usable' ? '点击使用' : (cfg.kind === 'special' ? '招降特权' : '锻造贡品'))));
           ctx.fillStyle = showItemCodex ? '#fde68a' : (cfg.kind === 'chest' || cfg.kind === 'usable' ? '#86efac' : '#fed7aa');
-          ctx.font = '9px "PingFang SC", sans-serif';
-          ctx.fillText(subTxt, ix + cardW / 2, iy + cardH - 5, cardW - 8);
+          ctx.font = 'bold 11px "PingFang SC", sans-serif';
+          ctx.fillText(subTxt, ix + cardW / 2, iy + cardH - 8, cardW - 10);
           ctx.restore();
 
           const hitY1 = Math.max(clipTop, iy);
@@ -765,13 +765,13 @@
     const eqClipTop = eqInnerY + 8;
     const eqClipH = eqInnerH - 16;
     const eqGridW = eqInnerW - 28;
-    const eqColGap = 9;
-    const cols = Math.max(6, Math.floor((eqGridW + eqColGap) / (102 + eqColGap)));
+    const eqColGap = 11;
+    const cols = Math.max(4, Math.min(5, Math.floor((eqGridW + eqColGap) / (142 + eqColGap))));
     const cardW = Math.floor((eqGridW - eqColGap * (cols - 1)) / cols);
     const startX = eqInnerX + 10;
-    const cardH = 88;
-    const rowGap = 9;
-    const iconSz = 48;
+    const cardH = 124;
+    const rowGap = 11;
+    const iconSz = 70;
     const totalRows = Math.ceil(filtered.length / cols);
     const contentH = totalRows > 0 ? (totalRows * cardH + (totalRows - 1) * rowGap + 6) : 0;
     maxScrollY = Math.max(0, contentH - eqClipH);
@@ -802,57 +802,59 @@
         const isSel = eq.uid === modalEquipUid;
 
         App.UI.drawPanel(ctx, ix, iy, cardW, cardH, {
-          r: 8,
+          r: 10,
           bg: isSel ? '#4d2a14' : '#3b2112',
           border: isSel ? '#fef08a' : q.color,
-          lineWidth: isSel ? 2.2 : 1.3,
+          lineWidth: isSel ? 2.4 : 1.5,
         });
 
         const iconX = ix + Math.round((cardW - iconSz) / 2);
-        const iconY = iy + 6;
+        const iconY = iy + 8;
         App.Sprites.drawEquipIcon(ctx, tpl.id, iconX, iconY, iconSz, {
-          radius: 7, border: isSel ? '#ffffff' : q.color, lineWidth: 1.6,
+          radius: 9, border: isSel ? '#ffffff' : q.color, lineWidth: 1.8,
           enhance: eq.enhance, star: eq.star, advance: eq.advance,
         });
 
         ctx.save();
         if (eq.equippedBy || eq.equippedByBeast) {
-          ctx.fillStyle = eq.equippedByBeast ? 'rgba(2, 132, 199, 0.92)' : 'rgba(21, 128, 61, 0.92)';
-          App.UI.roundRect(ctx, ix + 3, iy + 3, 34, 13, 4);
+          ctx.fillStyle = eq.equippedByBeast ? 'rgba(2, 132, 199, 0.94)' : 'rgba(21, 128, 61, 0.94)';
+          App.UI.roundRect(ctx, ix + 4, iy + 4, 42, 18, 5);
           ctx.fill();
           ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px "PingFang SC", sans-serif';
+          ctx.font = 'bold 10px "PingFang SC", sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           const wearer = eq.equippedByBeast
             ? (App.Config.getBeastDisplayName ? App.Config.getBeastDisplayName(eq.equippedByBeast, st.ownedBeasts && st.ownedBeasts[eq.equippedByBeast], true) : (App.Config.BEASTS[eq.equippedByBeast] ? App.Config.BEASTS[eq.equippedByBeast].shortName : '神兽'))
             : (App.Config.GENERALS[eq.equippedBy] ? App.Config.GENERALS[eq.equippedBy].name.slice(0, 2) : '穿戴');
-          ctx.fillText(wearer.slice(0, 3), ix + 20, iy + 10);
+          ctx.fillText(wearer.slice(0, 3), ix + 25, iy + 13.5);
         }
 
-        const enhStr = `+${eq.enhance || 0}`;
-        ctx.font = 'bold 8.5px sans-serif';
-        const bw = Math.max(22, Math.ceil(ctx.measureText(enhStr).width) + 7);
-        App.UI.roundRect(ctx, ix + cardW - bw - 3, iy + 3, bw, 13, 4);
-        ctx.fillStyle = 'rgba(28, 16, 8, 0.88)';
-        ctx.fill();
-        ctx.strokeStyle = '#f59e0b';
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
-        ctx.fillStyle = '#fde047';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(enhStr, ix + cardW - bw / 2 - 3, iy + 10);
+        if ((eq.enhance || 0) > 0) {
+          const enhStr = `+${eq.enhance}`;
+          ctx.font = 'bold 10.5px sans-serif';
+          const bw = Math.max(26, Math.ceil(ctx.measureText(enhStr).width) + 9);
+          App.UI.roundRect(ctx, ix + cardW - bw - 4, iy + 4, bw, 18, 5);
+          ctx.fillStyle = 'rgba(28, 16, 8, 0.90)';
+          ctx.fill();
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = '#fde047';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(enhStr, ix + cardW - bw / 2 - 4, iy + 13.5);
+        }
 
         ctx.textBaseline = 'alphabetic';
         ctx.textAlign = 'center';
         ctx.fillStyle = isSel ? '#ffffff' : '#fef08a';
-        ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-        ctx.fillText(tpl.name.slice(0, 8), ix + cardW / 2, iy + iconSz + 20, cardW - 8);
+        ctx.font = 'bold 13px "PingFang SC", sans-serif';
+        ctx.fillText(tpl.name.slice(0, 8), ix + cardW / 2, iy + iconSz + 26, cardW - 10);
 
         ctx.fillStyle = (eq.star || eq.advance) ? '#fbbf24' : '#d6c4a8';
-        ctx.font = '9px "PingFang SC", sans-serif';
-        ctx.fillText(`${eq.star || 0}★ · ${eq.advance || 0}阶`, ix + cardW / 2, iy + cardH - 5, cardW - 8);
+        ctx.font = 'bold 11px "PingFang SC", sans-serif';
+        ctx.fillText(`${eq.star || 0}★ · ${eq.advance || 0}阶`, ix + cardW / 2, iy + cardH - 8, cardW - 10);
         ctx.restore();
 
         const hitY1 = Math.max(eqClipTop, iy);

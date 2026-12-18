@@ -4,33 +4,40 @@
   // 练兵营：上排修筑 4 座城防粮木后勤（中军主营 / 守御箭垒 / 伐木营 / 军粮仓），下排操练 5 大主力兵种
   function render(ctx) {
     const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : { panelLeft: 14, panelRight: W - 14, panelW: W - 28 };
+    const PX = safe.panelLeft, PR = safe.panelRight, PW = safe.panelW;
     const st = App.State.get(), C = App.Config, cfg = C.TROOP_CAMP || {};
     const stepPct = cfg.statPerLevel || 0.08;
     const maxLv = cfg.maxLevel || 20;
 
-    ctx.fillStyle = '#d9c08c';
-    App.Platform.fillScreen(ctx);
+    App.UI.drawSceneBackdrop(ctx, ['bg_battle', 'bg_battle_canyon', 'bg_map'], {
+      baseColor: '#1c1008',
+      alpha: 0.48,
+      topTint: 'rgba(28, 14, 7, 0.68)',
+      midTint: 'rgba(34, 18, 9, 0.48)',
+      botTint: 'rgba(18, 9, 5, 0.80)',
+    });
     App.Scenes.map.drawTopBar(ctx);
 
-    App.UI.drawPanel(ctx, 14, 58, W - 28, 474, { r: 14, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
-    App.UI.drawPanel(ctx, 26, 66, W - 52, 42, { r: 10, bg: '#451a03', border: '#d4a34b', lineWidth: 1.8 });
+    App.UI.drawPanel(ctx, PX, 58, PW, 474, { r: 14, bg: 'rgba(244, 230, 196, 0.93)', border: '#b4823c', lineWidth: 2.2 });
+    App.UI.drawPanel(ctx, PX + 10, 66, PW - 20, 42, { r: 10, bg: '#451a03', border: '#d4a34b', lineWidth: 1.8 });
 
     const campIcon = App.Assets.get('icon_camp');
-    if (campIcon) ctx.drawImage(campIcon, 34, 70, 34, 34);
+    if (campIcon) ctx.drawImage(campIcon, PX + 18, 70, 34, 34);
     ctx.save();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 16px "PingFang SC", serif';
+    ctx.font = 'bold 17px "PingFang SC", serif';
     ctx.fillText(
       `练兵营 · 城防军械修筑 & 五军兵种操练（每级属性 +${Math.round(stepPct * 100)}%）`,
-      76, 87, W - 160
+      PX + 60, 87, PW - 130
     );
     ctx.restore();
-    App.UI.drawCloseButton(ctx, W - 66, 71, 32, () => App.Main.goScene('map'));
+    App.UI.drawCloseButton(ctx, PR - 48, 71, 32, () => App.Main.goScene('map'));
 
-    const innerX = 26;
-    const innerW = W - 52; // 908px
+    const innerX = PX + 10;
+    const innerW = PW - 20;
 
     // ================= 上排：4 座城防与后勤建筑（横版宽卡 221×186，图文并茂零拥挤） =================
     const lumberBase = cfg.lumberBase || 10;
@@ -171,45 +178,47 @@
       ctx.restore();
 
       // 右侧建筑属性详情
-      const tx = artX + artW + 6;
-      const maxTW = fcw - (artW + 16);
+      const tx = artX + artW + 7;
+      const maxTW = fcw - (artW + 17);
       ctx.save();
       ctx.textAlign = 'left';
       ctx.fillStyle = '#451a03';
-      ctx.font = 'bold 13.5px "PingFang SC", serif';
+      ctx.font = 'bold 15px "PingFang SC", serif';
       ctx.fillText(entry.name, tx, fy + 27, maxTW);
 
       ctx.fillStyle = '#9a3412';
-      ctx.font = 'bold 11px "PingFang SC", sans-serif';
-      ctx.fillText(`Lv.${lv} / ${maxLv}`, tx, fy + 46, maxTW);
+      ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
+      ctx.fillText(`Lv.${lv} / ${maxLv}`, tx, fy + 47, maxTW);
 
       const statLines = entry.lines(lv, maxed);
       statLines.forEach((ln, k) => {
         ctx.fillStyle = k === 2 ? '#78350f' : '#57301a';
-        ctx.font = k === 2 ? '9.8px "PingFang SC", sans-serif' : 'bold 10.2px "PingFang SC", sans-serif';
-        ctx.fillText(ln, tx, fy + 69 + k * 21, maxTW);
+        ctx.font = k === 2 ? '11px "PingFang SC", sans-serif' : 'bold 11.8px "PingFang SC", sans-serif';
+        ctx.fillText(ln, tx, fy + 70 + k * 21, maxTW);
       });
       ctx.restore();
 
       // 底部修筑按钮（支持单次修筑 + 连升5级）
       if (maxed) {
         App.UI.drawButton(ctx, x + 8, fy + fch - 50, fcw - 16, 42, '已满级', {
-          r: 9, grad: ['#b45309', '#78350f'], border: '#fef08a', fontSize: 13, disabled: true,
+          r: 9, grad: ['#b45309', '#78350f'], border: '#fef08a', fontSize: 13.5, disabled: true,
         }, () => {});
       } else {
-        App.UI.drawButton(ctx, x + 8, fy + fch - 50, 101, 42, '修筑升级', {
+        const b1W = Math.round((fcw - 22) * 0.62);
+        const b5W = fcw - 22 - b1W;
+        App.UI.drawButton(ctx, x + 8, fy + fch - 50, b1W, 42, '修筑升级', {
           r: 9,
           grad: ['#b45309', '#78350f'],
           border: '#fef08a',
-          fontSize: 12,
+          fontSize: 13,
           subText: `${cost}铜钱`,
           disabled: App.State.isBusy(),
         }, () => App.State.upgradeTroop(entry.id, 1));
-        App.UI.drawButton(ctx, x + 113, fy + fch - 50, fcw - 121, 42, '⚡+5级', {
+        App.UI.drawButton(ctx, x + 14 + b1W, fy + fch - 50, b5W, 42, '+5级', {
           r: 9,
           grad: ['#ea580c', '#9a3412'],
           border: '#fde68a',
-          fontSize: 11.5,
+          fontSize: 12.5,
           subText: '连筑',
           disabled: App.State.isBusy(),
         }, () => App.State.upgradeTroop(entry.id, 5));
@@ -271,25 +280,25 @@
       }
 
       ctx.save();
-      const infoX = sBoxX + sBoxW + 7;
+      const infoX = sBoxX + sBoxW + 8;
       const infoW = tcw - (sBoxW + 22);
       ctx.textAlign = 'left';
       ctx.fillStyle = '#451a03';
-      ctx.font = 'bold 14px "PingFang SC", serif';
+      ctx.font = 'bold 15px "PingFang SC", serif';
       ctx.fillText(card.name, infoX, ty + 28, infoW);
 
       ctx.fillStyle = '#b45309';
-      ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+      ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
       ctx.fillText(`Lv.${lv} / ${maxLv}`, infoX, ty + 48, infoW);
 
       ctx.fillStyle = '#78350f';
-      ctx.font = '10px "PingFang SC", sans-serif';
-      ctx.fillText(`耗 木${card.wood} 粮${card.food}`, infoX, ty + 67, infoW);
+      ctx.font = '11.5px "PingFang SC", sans-serif';
+      ctx.fillText(`耗 木${card.wood} 粮${card.food}`, infoX, ty + 68, infoW);
 
       // 中部三项属性成长
       ctx.textAlign = 'center';
       ctx.fillStyle = '#57301a';
-      ctx.font = 'bold 11px "PingFang SC", sans-serif';
+      ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
       [
         ['气血', card.hp],
         ['攻击', card.atk],
@@ -298,28 +307,30 @@
         const curVal = Math.round(v * mult);
         const nxtVal = Math.round(v * nextMult);
         const line = maxed ? `${n} ${curVal}` : `${n} ${curVal} → ${nxtVal}`;
-        ctx.fillText(line, x + tcw / 2, ty + 98 + k * 21, tcw - 14);
+        ctx.fillText(line, x + tcw / 2, ty + 98 + k * 22, tcw - 14);
       });
       ctx.restore();
 
       if (maxed) {
         App.UI.drawButton(ctx, x + 8, ty + tch - 50, tcw - 16, 42, '已满级', {
-          r: 9, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 13, disabled: true,
+          r: 9, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 13.5, disabled: true,
         }, () => {});
       } else {
-        App.UI.drawButton(ctx, x + 8, ty + tch - 50, 101, 42, '操练升级', {
+        const b1W = Math.round((tcw - 22) * 0.62);
+        const b5W = tcw - 22 - b1W;
+        App.UI.drawButton(ctx, x + 8, ty + tch - 50, b1W, 42, '操练升级', {
           r: 9,
           grad: ['#d97706', '#92400e'],
           border: '#fef08a',
-          fontSize: 12,
+          fontSize: 13,
           subText: `${cost}铜钱`,
           disabled: App.State.isBusy(),
         }, () => App.State.upgradeTroop(card.id, 1));
-        App.UI.drawButton(ctx, x + 113, ty + tch - 50, tcw - 121, 42, '⚡+5级', {
+        App.UI.drawButton(ctx, x + 14 + b1W, ty + tch - 50, b5W, 42, '+5级', {
           r: 9,
           grad: ['#ea580c', '#9a3412'],
           border: '#fde68a',
-          fontSize: 11.5,
+          fontSize: 12.5,
           subText: '连操',
           disabled: App.State.isBusy(),
         }, () => App.State.upgradeTroop(card.id, 5));

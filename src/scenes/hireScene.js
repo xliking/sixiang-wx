@@ -134,12 +134,20 @@
     const st = App.State.get(), C = App.Config, hc = C.HIRE || {};
     const myNick = App.State.getProfile().nickname || '';
 
-    ctx.fillStyle = '#d9c08c';
-    App.Platform.fillScreen(ctx);
+    App.UI.drawSceneBackdrop(ctx, ['bg_battle_jiangnan', 'bg_map', 'bg_battle'], {
+      baseColor: '#1c1109',
+      alpha: 0.46,
+      topTint: 'rgba(28, 14, 7, 0.68)',
+      midTint: 'rgba(34, 18, 9, 0.48)',
+      botTint: 'rgba(18, 9, 5, 0.80)',
+    });
     App.Scenes.map.drawTopBar(ctx);
 
-    App.UI.drawPanel(ctx, 26, 58, W - 52, 474, { r: 14, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
-    App.UI.drawPanel(ctx, 36, 66, W - 72, 42, { r: 10, bg: '#451a03', border: '#d4a34b', lineWidth: 1.8 });
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : { panelLeft: 14, panelRight: W - 14, panelW: W - 28, centerX: W / 2 };
+    const PX = safe.panelLeft, PR = safe.panelRight, PW = safe.panelW;
+
+    App.UI.drawPanel(ctx, PX, 58, PW, 474, { r: 14, bg: 'rgba(244, 230, 196, 0.93)', border: '#b4823c', lineWidth: 2.2 });
+    App.UI.drawPanel(ctx, PX + 10, 66, PW - 20, 44, { r: 10, bg: '#451a03', border: '#d4a34b', lineWidth: 1.8 });
 
     const activeRentCnt = Object.keys(st.rentedGenerals || {}).filter((k) => st.rentedGenerals[k] && st.rentedGenerals[k].expireAt > App.API.now()).length;
     const hostedCnt = Object.keys(st.hostedGenerals || {}).length;
@@ -150,11 +158,11 @@
       ['publish', '上架出租'],
     ];
     tabs.forEach(([id, label], i) => {
-      App.UI.drawButton(ctx, 44 + i * 116, 72, 110, 30, label, {
+      App.UI.drawButton(ctx, PX + 18 + i * 128, 72, 120, 32, label, {
         r: 7,
         grad: tab === id ? ['#d97706', '#92400e'] : ['#5c2c16', '#3b1d0e'],
         border: tab === id ? '#fef08a' : '#a16207',
-        fontSize: 12,
+        fontSize: 13.5,
       }, () => {
         tab = id;
         page = 1;
@@ -167,21 +175,21 @@
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fde68a';
-    ctx.font = '11px "PingFang SC", sans-serif';
+    ctx.font = '12px "PingFang SC", sans-serif';
     const taxPct = Math.round(((hc.taxRate != null ? hc.taxRate : 0.05)) * 100);
-    ctx.fillText(`按时计费 · 馆税${taxPct}% · 到期自动返馆`, W - 90, 87);
+    ctx.fillText(`按时计费 · 馆税${taxPct}% · 到期自动返馆`, PR - 56, 88);
     ctx.restore();
 
-    App.UI.drawCloseButton(ctx, W - 74, 71, 32, () => App.Main.goScene('map'));
+    App.UI.drawCloseButton(ctx, PR - 48, 72, 32, () => App.Main.goScene('map'));
 
     if (tab === 'browse') {
-      renderBrowse(ctx, W, st, C, myNick, time);
+      renderBrowse(ctx, PX, PR, PW, st, C, myNick, time);
     } else if (tab === 'rented') {
-      renderRented(ctx, W, st, C, time);
+      renderRented(ctx, PX, PR, PW, st, C, time);
     } else if (tab === 'mine') {
-      renderMine(ctx, W, st, C, time);
+      renderMine(ctx, PX, PR, PW, st, C, time);
     } else {
-      renderPublish(ctx, W, st, C, time);
+      renderPublish(ctx, PX, PR, PW, st, C, time);
     }
 
     App.Scenes.map.drawBottomNav(ctx, 'hire');
@@ -190,23 +198,24 @@
     if (pubModal) drawPublishModal(ctx, W, H, st, hc);
   }
 
-  function renderBrowse(ctx, W, st, C, myNick) {
-    // 顶部筛选条
+  function renderBrowse(ctx, PX, PR, PW, st, C, myNick) {
+    // 顶部大号筛选条（全宽自适应）
     const filters = [
       ['all', '全部名将'],
       ['idle', '仅看待租'],
       ['xian', '神道神将'],
       ['mo', '魔道魔尊'],
     ];
+    const fY = 118, fH = 32, fW = 92, fGap = 8;
     filters.forEach(([fid, label], idx) => {
       const on = filterAscend === fid;
-      App.UI.drawButton(ctx, 28 + idx * 88, 121, 82, 25, label, {
-        r: 6,
+      App.UI.drawButton(ctx, PX + 12 + idx * (fW + fGap), fY, fW, fH, label, {
+        r: 7,
         grad: on ? ['#b45309', '#78350f'] : undefined,
         bg: on ? undefined : '#e7d5b4',
         border: on ? '#fef08a' : '#a16207',
         color: on ? '#fffbeb' : '#451a03',
-        fontSize: 10.5,
+        fontSize: 12.5,
       }, () => {
         filterAscend = fid;
         page = 1;
@@ -214,13 +223,15 @@
       });
     });
 
-    App.UI.drawButton(ctx, 388, 121, 114, 25, keyword ? `筛选:${keyword.slice(0, 4)} ✕` : '搜将名/原主', {
-      r: 6,
+    const searchX = PX + 12 + filters.length * (fW + fGap) + 4;
+    const searchW = 126;
+    App.UI.drawButton(ctx, searchX, fY, searchW, fH, keyword ? `筛选:${keyword.slice(0, 4)} ✕` : '搜将名/原主', {
+      r: 7,
       icon: keyword ? undefined : 'search',
       grad: keyword ? ['#9a3412', '#6b210b'] : ['#ead8b5', '#d6be92'],
       border: keyword ? '#fde68a' : '#9a6b32',
       color: keyword ? '#fffbeb' : '#451a03',
-      fontSize: 10.5,
+      fontSize: 12.5,
     }, () => {
       if (keyword) {
         keyword = '';
@@ -235,100 +246,119 @@
       });
     });
 
-    App.UI.drawButton(ctx, 510, 121, 72, 25, '刷新', {
-      r: 6,
+    const refX = searchX + searchW + 8;
+    const refW = 80;
+    App.UI.drawButton(ctx, refX, fY, refW, fH, '刷新', {
+      r: 7,
       icon: 'refresh',
       grad: ['#ead8b5', '#d6be92'],
       border: '#9a6b32',
       color: '#451a03',
-      fontSize: 10.5,
+      fontSize: 12.5,
     }, () => loadBrowse());
 
-    ctx.save();
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#78350f';
-    ctx.font = '11px "PingFang SC", sans-serif';
-    ctx.fillText('租入武将可直接编入常规 5 人阵容出战，租期满自动归还市场继续待租', W - 30, 137);
-    ctx.restore();
+    const hintMaxW = (PR - 14) - (refX + refW + 12);
+    if (hintMaxW > 110) {
+      ctx.save();
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#78350f';
+      ctx.font = '12px "PingFang SC", sans-serif';
+      ctx.fillText('租入武将可直接上阵，到期自动归还', PR - 14, fY + fH / 2, hintMaxW);
+      ctx.restore();
+    }
 
+    const colGap = 12;
+    const colW = Math.floor((PW - 24 - colGap) / 2);
+    const cardH = 88;
     list.slice(0, 8).forEach((l, i) => {
-      const x = 38 + (i % 2) * 446;
-      const y = 152 + Math.floor(i / 2) * 90;
+      const x = PX + 12 + (i % 2) * (colW + colGap);
+      const y = 160 + Math.floor(i / 2) * (cardH + 8);
       const g = C.GENERALS[l.generalId] || { name: l.generalId, rarity: 'A' };
       const isIdle = l.status === 0;
       const isMine = myNick && l.ownerName === myNick;
 
-      App.UI.drawPanel(ctx, x, y, 438, 80, {
-        r: 9,
+      App.UI.drawPanel(ctx, x, y, colW, cardH, {
+        r: 10,
         bg: isIdle ? '#fff8e6' : '#efe3c8',
         border: l.ascend === 'xian' ? '#0891b2' : (l.ascend === 'mo' ? '#b91c1c' : '#a16207'),
-        lineWidth: l.ascend ? 1.8 : 1.2,
+        lineWidth: l.ascend ? 1.8 : 1.3,
       });
 
-      App.Portraits.drawGeneralPortrait(ctx, l.generalId, x + 9, y + 10, 60, {
-        radius: 8,
+      App.Portraits.drawGeneralPortrait(ctx, l.generalId, x + 10, y + 12, 64, {
+        radius: 9,
         border: l.ascend === 'xian' ? '#22d3ee' : (l.ascend === 'mo' ? '#e879f9' : '#d97706'),
         lineWidth: 1.8,
         ascend: l.ascend,
       });
 
+      const btnW = 88;
+      const btnX = x + colW - btnW - 10;
+      const infoX = x + 84;
+      const infoMaxW = btnX - infoX - 10;
+
       ctx.save();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#451a03';
-      ctx.font = 'bold 13.5px "PingFang SC", sans-serif';
+      ctx.font = 'bold 15px "PingFang SC", sans-serif';
       const rarLabel = C.getRarityLabel ? C.getRarityLabel(l.generalId, l) : (g.rarity || 'A');
       const baseTitle = `[${rarLabel}] ${g.name}`;
-      ctx.fillText(baseTitle, x + 78, y + 24);
-      const nw = ctx.measureText(baseTitle).width;
-      drawAscendChip(ctx, l.ascend, l.ascendTier, x + 82 + nw, y + 16);
+      const titleMaxW = Math.max(96, infoMaxW - 150);
+      ctx.fillText(baseTitle, infoX, y + 23, titleMaxW);
+      const nw = Math.min(titleMaxW, ctx.measureText(baseTitle).width);
+      drawAscendChip(ctx, l.ascend, l.ascendTier, infoX + nw + 6, y + 15);
 
-      ctx.fillStyle = '#78350f';
-      ctx.font = '11px "PingFang SC", sans-serif';
-      ctx.fillText(`Lv.${l.lv} · ${l.star}★ · 战力 ${l.power} · 原主:${(l.ownerName || '').slice(0, 6)}`, x + 78, y + 54, 196);
-
-      // 时薪展示（金币图标 + 每小时金币）
-      App.UI.drawMiniIcon(ctx, 'res_gold', x + 276, y + 17, 15);
+      // 时薪靠右对齐至按钮左侧，绝不与徽章或按钮重叠
+      ctx.textAlign = 'right';
       ctx.fillStyle = '#b45309';
-      ctx.font = 'bold 12px "PingFang SC", sans-serif';
-      ctx.fillText(`${l.pricePerHour}/时`, x + 293, y + 25);
+      ctx.font = 'bold 13.5px "PingFang SC", sans-serif';
+      const priceTxt = `${l.pricePerHour} 铜钱/时`;
+      ctx.fillText(priceTxt, btnX - 10, y + 23, 112);
 
+      // 第二行：等级、星级、战力、原主
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#78350f';
+      ctx.font = '12px "PingFang SC", sans-serif';
+      ctx.fillText(`Lv.${l.lv} · ${l.star}★ · 战力 ${l.power} · 原主:${(l.ownerName || '').slice(0, 6)}`, infoX, y + 48, infoMaxW);
+
+      // 第三行：待租/返馆状态
       if (!isIdle) {
         ctx.fillStyle = '#9a3412';
-        ctx.font = 'bold 10px "PingFang SC", sans-serif';
-        ctx.fillText(`${formatRemain(l.rentEndAtMs)}后返馆`, x + 276, y + 54);
+        ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+        ctx.fillText(`${formatRemain(l.rentEndAtMs)}后返馆`, infoX, y + 71, infoMaxW);
       } else {
         ctx.fillStyle = '#15803d';
-        ctx.font = 'bold 10px "PingFang SC", sans-serif';
-        ctx.fillText('● 待租中 · 即租即战', x + 276, y + 54);
+        ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+        ctx.fillText('● 待租中 · 即租即战', infoX, y + 71, infoMaxW);
       }
       ctx.restore();
 
       if (isIdle) {
         if (isMine) {
-          App.UI.drawButton(ctx, x + 358, y + 22, 72, 36, '我的挂单', {
-            r: 7, bg: '#78350f', border: '#fde68a', fontSize: 11,
+          App.UI.drawButton(ctx, btnX, y + 25, btnW, 38, '我的挂单', {
+            r: 8, bg: '#78350f', border: '#fde68a', fontSize: 12.5,
           }, () => { tab = 'mine'; loadMine(); });
         } else {
-          App.UI.drawButton(ctx, x + 358, y + 22, 72, 36, '租用助战', {
-            r: 7, grad: ['#c86d19', '#85420e'], border: '#fde68a', fontSize: 11.5,
+          App.UI.drawButton(ctx, btnX, y + 25, btnW, 38, '租用助战', {
+            r: 8, grad: ['#c86d19', '#85420e'], border: '#fde68a', fontSize: 13,
           }, () => { rentModal = { mode: 'rent', item: l, hours: 1 }; });
         }
       } else {
-        App.UI.drawButton(ctx, x + 358, y + 22, 72, 36, '出租中', {
-          r: 7, bg: '#78716c', border: '#d6d3d1', fontSize: 11, disabled: true,
+        App.UI.drawButton(ctx, btnX, y + 25, btnW, 38, '出租中', {
+          r: 8, bg: '#78716c', border: '#d6d3d1', fontSize: 12.5, disabled: true,
         }, () => {});
       }
     });
 
     if (loading && !list.length) {
-      App.UI.drawPanelLoading(ctx, W / 2, 318, '正在寻访聚贤佣馆名将…');
+      App.UI.drawPanelLoading(ctx, PX + PW / 2, 326, '正在寻访聚贤佣馆名将…');
     } else if (!list.length) {
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#92400e';
-      ctx.font = '14px "PingFang SC", sans-serif';
-      ctx.fillText('当前暂无符合条件的出租武将，快去【上架出租】挂出第一位猛将吧！', W / 2, 318);
+      ctx.font = '15px "PingFang SC", sans-serif';
+      ctx.fillText('当前暂无符合条件的出租武将，快去【上架出租】挂出第一位猛将吧！', PX + PW / 2, 326);
       ctx.restore();
     }
 
@@ -336,71 +366,80 @@
     App.UI.drawSidePageButtons(ctx, page - 1, totalPages, (p) => {
       page = p + 1;
       loadBrowse();
-    }, { cy: 328, grad: ['#78350f', '#3b1806'], border: '#f59e0b' });
+    }, { lx: PX + 2, rx: PR - 32, cy: 334, grad: ['#78350f', '#3b1806'], border: '#f59e0b' });
   }
 
-  function renderRented(ctx, W, st, C) {
+  function renderRented(ctx, PX, PR, PW, st, C) {
     const now = App.API.now();
     const activeKeys = Object.keys(st.rentedGenerals || {}).filter((gid) => st.rentedGenerals[gid] && st.rentedGenerals[gid].expireAt > now);
 
-    App.UI.drawButton(ctx, W - 236, 122, 108, 28, '排兵布阵上阵', {
-      r: 7, grad: ['#7c2d12', '#451a03'], border: '#facc15', fontSize: 11,
+    App.UI.drawButton(ctx, PR - 142, 118, 128, 32, '排兵布阵上阵', {
+      r: 7, grad: ['#7c2d12', '#451a03'], border: '#facc15', fontSize: 13,
     }, () => App.Main.goScene('map', { openDeploy: true }));
 
     ctx.save();
     ctx.textAlign = 'left';
     ctx.fillStyle = '#78350f';
-    ctx.font = 'bold 12px "PingFang SC", sans-serif';
-    ctx.fillText(`当前租用中佣将：${activeKeys.length} / ${(C.HIRE && C.HIRE.maxActiveRentals) || 3} 名（到期后自动撤出阵容并返回聚贤佣馆）`, 30, 139);
+    ctx.font = 'bold 13px "PingFang SC", sans-serif';
+    ctx.fillText(`当前租用中佣将：${activeKeys.length} / ${(C.HIRE && C.HIRE.maxActiveRentals) || 3} 名（到期后自动撤出阵容并返回聚贤佣馆）`, PX + 16, 138, PW - 170);
     ctx.restore();
 
     if (!activeKeys.length) {
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#92400e';
-      ctx.font = '14px "PingFang SC", sans-serif';
-      ctx.fillText('你当前没有租用中的佣将，可前往【逛佣馆】租借高阶神魔神将助战通关！', W / 2, 286);
+      ctx.font = '15px "PingFang SC", sans-serif';
+      ctx.fillText('你当前没有租用中的佣将，可前往【逛佣馆】租借高阶神魔神将助战通关！', PX + PW / 2, 310);
       ctx.restore();
       return;
     }
 
-    activeKeys.slice(0, 6).forEach((gid, idx) => {
+    const colGap = 12;
+    const colW = Math.floor((PW - 24 - colGap) / 2);
+    const cardH = 88;
+    activeKeys.slice(0, 8).forEach((gid, idx) => {
       const rg = st.rentedGenerals[gid];
       const g = C.GENERALS[gid] || { name: gid, rarity: 'A' };
       const stats = App.State.getGeneralStats(gid);
       const deployed = (st.deployIds || []).includes(gid);
-      const x = 28 + (idx % 2) * 454;
-      const y = 158 + Math.floor(idx / 2) * 86;
+      const x = PX + 12 + (idx % 2) * (colW + colGap);
+      const y = 160 + Math.floor(idx / 2) * (cardH + 8);
 
-      App.UI.drawPanel(ctx, x, y, 448, 78, {
+      App.UI.drawPanel(ctx, x, y, colW, cardH, {
         r: 10, bg: deployed ? '#fef9c3' : '#fff8e6', border: deployed ? '#16a34a' : '#b45309', lineWidth: 1.8,
       });
-      App.Portraits.drawGeneralPortrait(ctx, gid, x + 8, y + 10, 58, { radius: 8, ascend: rg.ascend });
+      App.Portraits.drawGeneralPortrait(ctx, gid, x + 10, y + 12, 64, { radius: 9, ascend: rg.ascend });
+
+      const btnW = 88;
+      const btnX = x + colW - btnW - 10;
+      const infoX = x + 84;
+      const infoMaxW = btnX - infoX - 10;
 
       ctx.save();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#451a03';
-      ctx.font = 'bold 13.5px "PingFang SC", sans-serif';
+      ctx.font = 'bold 14.5px "PingFang SC", sans-serif';
       const title = `[佣] ${g.name}`;
-      ctx.fillText(title, x + 74, y + 20);
-      drawAscendChip(ctx, rg.ascend, rg.ascendTier, x + 78 + ctx.measureText(title).width, y + 12);
+      const titleMaxW = Math.max(90, infoMaxW - 88);
+      ctx.fillText(title, infoX, y + 23, titleMaxW);
+      drawAscendChip(ctx, rg.ascend, rg.ascendTier, infoX + Math.min(titleMaxW, ctx.measureText(title).width) + 6, y + 15);
 
       ctx.fillStyle = '#78350f';
-      ctx.font = '11px "PingFang SC", sans-serif';
-      ctx.fillText(`Lv.${rg.lv} · ${rg.star}★ · 战力 ${stats ? stats.power : 0} · 原主:${rg.ownerName || '-'}`, x + 74, y + 42, 240);
+      ctx.font = '12px "PingFang SC", sans-serif';
+      ctx.fillText(`Lv.${rg.lv} · ${rg.star}★ · 战力 ${stats ? stats.power : 0} · 原主:${(rg.ownerName || '-').slice(0, 6)}`, infoX, y + 48, infoMaxW);
 
       ctx.fillStyle = '#9a3412';
-      ctx.font = 'bold 11px "PingFang SC", sans-serif';
-      ctx.fillText(`租期剩余：${formatRemain(rg.expireAt)}（时薪 ${rg.pricePerHour || 0}/时）`, x + 74, y + 61);
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText(`租期剩余：${formatRemain(rg.expireAt)}（${rg.pricePerHour || 0}/时）`, infoX, y + 71, infoMaxW);
       ctx.restore();
 
-      App.UI.drawButton(ctx, x + 356, y + 10, 82, 27, deployed ? '撤下阵位' : '编入出战', {
-        r: 6, grad: deployed ? ['#57534e', '#44403c'] : ['#b91c1c', '#7f1d1d'], border: '#fde68a', fontSize: 11,
+      App.UI.drawButton(ctx, btnX, y + 10, btnW, 31, deployed ? '撤下阵位' : '编入出战', {
+        r: 7, grad: deployed ? ['#57534e', '#44403c'] : ['#b91c1c', '#7f1d1d'], border: '#fde68a', fontSize: 12.5,
       }, () => App.State.toggleDeploy(gid));
 
-      App.UI.drawButton(ctx, x + 356, y + 43, 82, 26, '续租时长', {
-        r: 6, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 11,
+      App.UI.drawButton(ctx, btnX, y + 47, btnW, 31, '续租时长', {
+        r: 7, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 12.5,
       }, () => {
         rentModal = {
           mode: 'extend',
@@ -420,92 +459,108 @@
     });
   }
 
-  function renderMine(ctx, W, st, C) {
+  function renderMine(ctx, PX, PR, PW, st, C) {
     ctx.save();
     ctx.textAlign = 'left';
     ctx.fillStyle = '#78350f';
-    ctx.font = 'bold 12px "PingFang SC", sans-serif';
-    ctx.fillText(`我的托管摊位：${myListings.length} / ${(C.HIRE && C.HIRE.maxListings) || 5} 名 · 租金实时发放至【邮件公告】，租期满自动返回待租！`, 30, 139);
+    ctx.font = 'bold 13px "PingFang SC", sans-serif';
+    ctx.fillText(`我的托管摊位：${myListings.length} / ${(C.HIRE && C.HIRE.maxListings) || 5} 名 · 租金实时发放至【邮件公告】，租期满自动返回待租！`, PX + 16, 138, PW - 32);
     ctx.restore();
 
     if (loading && !myListings.length) {
-      App.UI.drawPanelLoading(ctx, W / 2, 286, '正在核对本营托管名册…');
+      App.UI.drawPanelLoading(ctx, PX + PW / 2, 310, '正在核对本营托管名册…');
       return;
     }
     if (!myListings.length) {
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#92400e';
-      ctx.font = '14px "PingFang SC", sans-serif';
-      ctx.fillText('你还没有托管出租的武将，点击上方【上架出租】把闲置强将挂上赚金币吧！', W / 2, 286);
+      ctx.font = '15px "PingFang SC", sans-serif';
+      ctx.fillText('你还没有托管出租的武将，点击上方【上架出租】把闲置强将挂上赚金币吧！', PX + PW / 2, 310);
       ctx.restore();
       return;
     }
 
-    myListings.slice(0, 6).forEach((l, idx) => {
+    const colGap = 12;
+    const colW = Math.floor((PW - 24 - colGap) / 2);
+    const cardH = 88;
+    myListings.slice(0, 8).forEach((l, idx) => {
       const g = C.GENERALS[l.generalId] || { name: l.generalId, rarity: 'A' };
       const isRentedOut = l.status === 1;
-      const x = 28 + (idx % 2) * 454;
-      const y = 156 + Math.floor(idx / 2) * 88;
+      const x = PX + 12 + (idx % 2) * (colW + colGap);
+      const y = 160 + Math.floor(idx / 2) * (cardH + 8);
 
-      App.UI.drawPanel(ctx, x, y, 448, 80, {
+      App.UI.drawPanel(ctx, x, y, colW, cardH, {
         r: 10, bg: isRentedOut ? '#fef3c7' : '#fff8e6', border: isRentedOut ? '#d97706' : '#a16207', lineWidth: 1.6,
       });
-      App.Portraits.drawGeneralPortrait(ctx, l.generalId, x + 8, y + 11, 58, { radius: 8, ascend: l.ascend });
+      App.Portraits.drawGeneralPortrait(ctx, l.generalId, x + 10, y + 12, 64, { radius: 9, ascend: l.ascend });
+
+      const btnW = 88;
+      const btnX = x + colW - btnW - 10;
+      const infoX = x + 84;
+      const infoMaxW = btnX - infoX - 10;
 
       ctx.save();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#451a03';
-      ctx.font = 'bold 13px "PingFang SC", sans-serif';
+      ctx.font = 'bold 14.5px "PingFang SC", sans-serif';
       const title = `${g.name} Lv.${l.lv}`;
-      ctx.fillText(title, x + 74, y + 19);
-      drawAscendChip(ctx, l.ascend, l.ascendTier, x + 78 + ctx.measureText(title).width, y + 11);
+      const titleMaxW = Math.max(90, infoMaxW - 88);
+      ctx.fillText(title, infoX, y + 23, titleMaxW);
+      drawAscendChip(ctx, l.ascend, l.ascendTier, infoX + Math.min(titleMaxW, ctx.measureText(title).width) + 6, y + 15);
 
       ctx.fillStyle = '#b45309';
-      ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
-      ctx.fillText(`时薪 ${l.pricePerHour}/时 · 累计租出 ${l.totalHours || 0}h · 共赚 +${l.totalEarned || 0}`, x + 74, y + 41, 272);
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText(`时薪 ${l.pricePerHour}/时 · 累计 ${l.totalHours || 0}h · 共赚 +${l.totalEarned || 0}`, infoX, y + 48, infoMaxW);
 
       ctx.fillStyle = isRentedOut ? '#dc2626' : '#15803d';
-      ctx.font = 'bold 11px "PingFang SC", sans-serif';
+      ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
       ctx.fillText(
         isRentedOut
-          ? `● 租客【${(l.renterName || '').slice(0, 6)}】租用中 · ${formatRemain(l.rentEndAtMs)}后自动返馆续租`
+          ? `● 租客【${(l.renterName || '').slice(0, 6)}】租用中 · ${formatRemain(l.rentEndAtMs)}后返馆`
           : '● 待租中（随时可改时薪或召回本营）',
-        x + 74, y + 62, 276
+        infoX, y + 71, infoMaxW
       );
       ctx.restore();
 
       if (!isRentedOut) {
-        App.UI.drawButton(ctx, x + 360, y + 11, 78, 26, '修改时薪', {
-          r: 6, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 11,
+        App.UI.drawButton(ctx, btnX, y + 10, btnW, 31, '修改时薪', {
+          r: 7, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 12.5,
         }, () => openPublishModal(l.generalId, l.pricePerHour, l.id));
 
-        App.UI.drawButton(ctx, x + 360, y + 43, 78, 26, '下架召回', {
-          r: 6, grad: ['#dc2626', '#991b1b'], border: '#fecaca', fontSize: 11,
+        App.UI.drawButton(ctx, btnX, y + 47, btnW, 31, '下架召回', {
+          r: 7, grad: ['#dc2626', '#991b1b'], border: '#fecaca', fontSize: 12.5,
         }, () => App.State.recallHire(l.id).then(() => loadMine()));
       } else {
-        App.UI.drawButton(ctx, x + 360, y + 25, 78, 30, '赚金中', {
-          r: 6, bg: '#92400e', border: '#fde68a', fontSize: 11, disabled: true,
+        App.UI.drawButton(ctx, btnX, y + 26, btnW, 36, '赚金中', {
+          r: 7, bg: '#92400e', border: '#fde68a', fontSize: 12.5, disabled: true,
         }, () => {});
       }
     });
   }
 
-  function renderPublish(ctx, W, st, C) {
+  function renderPublish(ctx, PX, PR, PW, st, C) {
     const ownedIds = Object.keys(st.ownedGenerals || {}).filter((gid) => C.GENERALS[gid]);
     ownedIds.sort((a, b) => App.State.getGeneralPower(b) - App.State.getGeneralPower(a));
 
     ctx.save();
     ctx.textAlign = 'left';
     ctx.fillStyle = '#78350f';
-    ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
-    ctx.fillText(`点击麾下名将即可设定时薪挂牌出租（托管期间穿戴装备自动归库，至少需留 1 名武将镇守本营）`, 30, 136);
+    ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
+    ctx.fillText(`点击麾下名将即可设定时薪挂牌出租（托管期间穿戴装备自动归库，至少需留 1 名武将镇守本营）`, PX + 16, 136, PW - 32);
     ctx.restore();
 
-    const per = 12; // 6列 × 2排
+    const cols = Math.max(5, Math.min(6, Math.floor((PW - 56) / 148)));
+    const per = cols * 2;
     const totalPubPages = Math.max(1, Math.ceil(ownedIds.length / per));
     pubPage = Math.max(0, Math.min(pubPage, totalPubPages - 1));
+
+    const gap = 10;
+    const innerPad = 32;
+    const cardW = Math.floor((PW - innerPad * 2 - gap * (cols - 1)) / cols);
+    const cardH = 176;
+    const startX = PX + Math.floor((PW - (cardW * cols + gap * (cols - 1))) / 2);
 
     ownedIds.slice(pubPage * per, (pubPage + 1) * per).forEach((gid, idx) => {
       const g = C.GENERALS[gid];
@@ -513,43 +568,44 @@
       const pwr = App.State.getStandaloneGeneralPower ? App.State.getStandaloneGeneralPower(gid, gNode) : App.State.getGeneralPower(gid);
       const deployed = (st.deployIds || []).includes(gid);
       const ascInfo = C.getAscendInfo ? C.getAscendInfo(gNode) : null;
-      const x = 38 + (idx % 6) * 149;
-      const y = 148 + Math.floor(idx / 6) * 184;
+      const x = startX + (idx % cols) * (cardW + gap);
+      const y = 152 + Math.floor(idx / cols) * (cardH + 10);
 
-      App.UI.drawPanel(ctx, x, y, 141, 172, {
+      App.UI.drawPanel(ctx, x, y, cardW, cardH, {
         r: 10, bg: '#fff8e6', border: ascInfo ? ascInfo.border : '#a16207', lineWidth: ascInfo ? 1.8 : 1.2,
       });
-      App.Portraits.drawGeneralPortrait(ctx, gid, x + 36, y + 12, 68, { radius: 9, ascend: gNode.ascend });
+      const pSz = 70;
+      App.Portraits.drawGeneralPortrait(ctx, gid, x + Math.floor((cardW - pSz) / 2), y + 12, pSz, { radius: 9, ascend: gNode.ascend });
 
       if (deployed) {
         ctx.save();
         ctx.fillStyle = '#15803d';
-        App.UI.roundRect(ctx, x + 6, y + 6, 34, 15, 4);
+        App.UI.roundRect(ctx, x + 6, y + 6, 38, 17, 4);
         ctx.fill();
         ctx.fillStyle = '#fff';
-        ctx.font = 'bold 8.5px "PingFang SC", sans-serif';
+        ctx.font = 'bold 10px "PingFang SC", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('出战', x + 23, y + 16.5);
+        ctx.fillText('出战', x + 25, y + 17.5);
         ctx.restore();
       }
 
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#451a03';
-      ctx.font = 'bold 12px "PingFang SC", sans-serif';
-      ctx.fillText(`${ascInfo ? `[${ascInfo.shortTag}]` : ''}${g.name}`, x + 70.5, y + 98, 133);
+      ctx.font = 'bold 13.5px "PingFang SC", sans-serif';
+      ctx.fillText(`${ascInfo ? `[${ascInfo.shortTag}]` : ''}${g.name}`, x + cardW / 2, y + 101, cardW - 10);
       ctx.fillStyle = '#78350f';
-      ctx.font = '10.5px "PingFang SC", sans-serif';
-      ctx.fillText(`Lv.${gNode.lv} · ${gNode.star}★ · 战${pwr}`, x + 70.5, y + 118, 133);
+      ctx.font = '11.5px "PingFang SC", sans-serif';
+      ctx.fillText(`Lv.${gNode.lv} · ${gNode.star}★ · 战${pwr}`, x + cardW / 2, y + 121, cardW - 10);
       ctx.restore();
 
-      App.UI.drawButton(ctx, x + 14, y + 132, 113, 28, ownedIds.length <= 1 ? '留守主将' : '挂牌出租', {
-        r: 7, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 11, disabled: ownedIds.length <= 1,
+      App.UI.drawButton(ctx, x + 12, y + 134, cardW - 24, 32, ownedIds.length <= 1 ? '留守主将' : '挂牌出租', {
+        r: 7, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 12.5, disabled: ownedIds.length <= 1,
       }, () => openPublishModal(gid));
     });
 
     App.UI.drawSidePageButtons(ctx, pubPage, totalPubPages, (p) => { pubPage = p; }, {
-      cy: 328, grad: ['#78350f', '#3b1806'], border: '#f59e0b',
+      lx: PX + 2, rx: PR - 32, cy: 334, grad: ['#78350f', '#3b1806'], border: '#f59e0b',
     });
   }
 

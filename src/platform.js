@@ -100,12 +100,14 @@
     initWechatFs();
     if (isWechat) {
       const sys = wx.getSystemInfoSync();
-      dpr = Math.min(sys.pixelRatio || 2, 3);
+      // 上限 1.5x 分辨率：比 960x540 逻辑画布仍清晰 45% 以上，同时比 2x 减少 44% Canvas 2D 像素填充量，显著降低高分屏 CPU 占用
+      dpr = Math.min(sys.pixelRatio || 1.5, 1.5);
       screenW = sys.windowWidth;
       screenH = sys.windowHeight;
       canvas = wx.createCanvas();
       canvas.width = Math.round(screenW * dpr);
       canvas.height = Math.round(screenH * dpr);
+      setPreferredFps(30);
       if (typeof wx.onWindowResize === 'function') {
         wx.onWindowResize((res) => {
           const w = (res && res.windowWidth) || screenW;
@@ -129,7 +131,7 @@
     } else {
       canvas = document.getElementById('gameCanvas');
       const rect = canvas.parentElement.getBoundingClientRect();
-      dpr = Math.min(window.devicePixelRatio || 2, 3);
+      dpr = Math.min(window.devicePixelRatio || 2, 2);
       screenW = rect.width;
       screenH = rect.height;
       canvas.width = Math.round(screenW * dpr);
@@ -142,14 +144,60 @@
       }
     }
     ctx = canvas.getContext('2d');
+    installGlobalFontBoost(ctx);
     recalcTransform();
     return { canvas, ctx };
+  }
+
+  // 全局字号放大：在原有小字优化基础上统一再放大 3 个字号，自动同步 measureText 绝不溢出
+  const boostedFontCache = new Map();
+  function boostFontString(raw) {
+    if (typeof raw !== 'string' || !raw) return raw;
+    const hit = boostedFontCache.get(raw);
+    if (hit !== undefined) return hit;
+    const next = raw.replace(/(\d+(?:\.\d+)?)px\b/, (_, numStr) => {
+      const sz = parseFloat(numStr);
+      if (!Number.isFinite(sz) || sz > 32) return numStr + 'px';
+      let out;
+      if (sz < 10) out = sz + 5.0;
+      else if (sz <= 13) out = sz + 4.8;
+      else if (sz <= 15) out = sz + 4.2;
+      else if (sz <= 16) out = sz + 3.8;
+      else if (sz <= 24) out = sz + 3.0;
+      else out = sz + 2.0;
+      return (Math.round(out * 10) / 10) + 'px';
+    });
+    if (boostedFontCache.size < 512) boostedFontCache.set(raw, next);
+    return next;
+  }
+
+  function installGlobalFontBoost(targetCtx) {
+    if (!targetCtx) return;
+    try {
+      let cur = targetCtx;
+      let desc = null;
+      while (cur) {
+        const d = Object.getOwnPropertyDescriptor(cur, 'font');
+        if (d && typeof d.set === 'function' && typeof d.get === 'function') {
+          desc = d;
+          break;
+        }
+        cur = Object.getPrototypeOf(cur);
+      }
+      if (!desc) return;
+      Object.defineProperty(targetCtx, 'font', {
+        configurable: true,
+        enumerable: true,
+        get() { return desc.get.call(this); },
+        set(val) { desc.set.call(this, boostFontString(val)); },
+      });
+    } catch (e) {}
   }
 
   function recalcTransform() {
     if (!isWechat && canvas && canvas.parentElement) {
       const rect = canvas.parentElement.getBoundingClientRect();
-      dpr = Math.min(window.devicePixelRatio || 2, 3);
+      dpr = Math.min(window.devicePixelRatio || 2, 2);
       screenW = rect.width;
       screenH = rect.height;
       canvas.width = Math.round(screenW * dpr);
@@ -613,29 +661,62 @@
     }
   }
 
-  function copyText(text) {
+  function copyText(text, onCopied) {
+    const fail = () => {
+      if (App.UI && App.UI.showToast) App.UI.showToast('未能写入剪贴板，请手动复制', '#fde68a');
+    };
+    if (!text || (App.Compliance && !App.Compliance.hasAgreed())) {
+      fail();
+      return;
+    }
     try {
-      if (isWechat && typeof wx.setClipboardData === 'function') wx.setClipboardData({ data: text });
-      else if (typeof navigator !== 'undefined' && navigator.clipboard) navigator.clipboard.writeText(text);
-    } catch (e) {}
+      if (isWechat && typeof wx.setClipboardData === 'function') {
+        wx.setClipboardData({ data: String(text), success: onCopied, fail });
+      } else if (!isWechat && typeof navigator !== 'undefined' && navigator.clipboard) {
+        navigator.clipboard.writeText(String(text)).then(onCopied, fail);
+      } else {
+        fail();
+      }
+    } catch (e) { fail(); }
   }
 
-  // 分享：微信内拉起转发面板（query 里带邀请人 ID）；浏览器里没有转发，改为复制邀请文案
-  function share(title, query) {
+  function getShareImageUrl(customUrl) {
+    if (customUrl) return customUrl;
+    const base = (App.API && App.API.RES_BASE) ? App.API.RES_BASE.replace(/\/$/, '') : 'https://res.xlike.cn';
+    return base + '/res/ui/share_cover.2da41ff066.jpg';
+  }
+
+  // 分享：微信内拉起转发面板（自带专属 5:4 宣传封面图与邀请人 ID）；浏览器里改为复制邀请文案
+  function share(title, query, imageUrl, onCopied) {
     if (isWechat && typeof wx.shareAppMessage === 'function') {
-      wx.shareAppMessage({ title, query });
+      wx.shareAppMessage({ title, query, imageUrl: getShareImageUrl(imageUrl) });
       return true;
     }
-    copyText(title + (query ? '（' + query + '）' : ''));
+    if (isWechat) {
+      if (App.UI && App.UI.showToast) App.UI.showToast('当前微信暂不支持分享，请使用复制邀请码', '#fde68a');
+      return false;
+    }
+    copyText(title + (query ? '（' + query + '）' : ''), onCopied);
     return false;
   }
 
-  // 右上角菜单的「转发」也带上邀请参数
+  // 右上角菜单的「转发」与「分享到朋友圈」也带上邀请参数与专属宣传封面图
   function setupShareMenu(getInfo) {
     if (!isWechat) return;
     try {
       if (typeof wx.showShareMenu === 'function') wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
-      if (typeof wx.onShareAppMessage === 'function') wx.onShareAppMessage(() => getInfo());
+      if (typeof wx.onShareAppMessage === 'function') {
+        wx.onShareAppMessage(() => {
+          const info = (getInfo && getInfo()) || {};
+          return Object.assign({ imageUrl: getShareImageUrl(info.imageUrl) }, info);
+        });
+      }
+      if (typeof wx.onShareTimeline === 'function') {
+        wx.onShareTimeline(() => {
+          const info = (getInfo && getInfo()) || {};
+          return Object.assign({ imageUrl: getShareImageUrl(info.imageUrl) }, info);
+        });
+      }
     } catch (e) {}
   }
 
@@ -665,10 +746,10 @@
 
   function openWechatPrivacyContract(onFail) {
     if (isWechat && typeof wx.openPrivacyContract === 'function') {
-      wx.openPrivacyContract({
-        fail: () => { if (onFail) onFail(); },
-      });
-      return true;
+      try {
+        wx.openPrivacyContract({ fail: onFail });
+        return true;
+      } catch (e) { /* 使用下方统一的失败提示 */ }
     }
     if (onFail) onFail();
     return false;
@@ -735,8 +816,18 @@
     } catch (e) {}
   }
 
+  let currentPreferredFps = 0;
+  function setPreferredFps(fps) {
+    const target = Math.max(20, Math.min(60, Math.round(fps || 30)));
+    if (target === currentPreferredFps) return;
+    currentPreferredFps = target;
+    if (isWechat && typeof wx.setPreferredFramesPerSecond === 'function') {
+      try { wx.setPreferredFramesPerSecond(target); } catch (e) {}
+    }
+  }
+
   function requestFrame(cb) {
-    return typeof requestAnimationFrame === 'function' ? requestAnimationFrame(cb) : setTimeout(() => cb(Date.now()), 16);
+    return typeof requestAnimationFrame === 'function' ? requestAnimationFrame(cb) : setTimeout(() => cb(Date.now()), 33);
   }
 
   App.Platform = {
@@ -747,6 +838,6 @@
     getCachedAssetPath, cacheRemoteAsset, pruneCachedAssets,
     showRewardedAd, updateAdOverlay, promptText, copyText, share, setupShareMenu, getLaunchQuery, vibrateShort,
     openWechatPrivacyContract, exitMiniProgram, requestSubscribe,
-    requestFrame, getCtx: () => ctx,
+    setPreferredFps, requestFrame, getCtx: () => ctx, getCanvas: () => canvas,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -247,11 +247,11 @@
     const clipY = panelY + 8;
     const clipW = mainW - 22;
     const clipH = panelH - 16;
-    const gapX = 10;
-    const gapY = 10;
-    const dynCols = Math.max(3, Math.floor((clipW + gapX) / (218 + gapX)));
+    const gapX = 11;
+    const gapY = 11;
+    const dynCols = Math.max(2, Math.min(3, Math.floor((clipW + gapX) / (260 + gapX))));
     const cardW = (clipW - gapX * (dynCols - 1)) / dynCols;
-    const cardH = 128;
+    const cardH = 142;
     const totalRows = Math.ceil(filtered.length / dynCols);
     const contentH = totalRows > 0 ? (totalRows * cardH + (totalRows - 1) * gapY + 6) : 0;
     maxScrollY = Math.max(0, contentH - clipH);
@@ -290,10 +290,10 @@
       ctx.fill();
       ctx.restore();
 
-      // 左侧商品图标 (58x58)
+      // 左侧商品图标 (66x66)
       const iconX = cx + 10;
-      const iconY = cy + 22;
-      const iconSz = 58;
+      const iconY = cy + 24;
+      const iconSz = 66;
       if (isHero) {
         App.Portraits.drawGeneralPortrait(ctx, of.id, iconX, iconY, iconSz, { radius: 9, border: acc.border, lineWidth: 1.8 });
       } else if (of.kind === 'item' || of.kind === 'equip') {
@@ -306,16 +306,16 @@
         ctx.strokeStyle = '#d4a34b';
         ctx.lineWidth = 1.6;
         ctx.stroke();
-        App.UI.drawMiniIcon(ctx, 'res_soul', iconX + 11, iconY + 11, 36);
+        App.UI.drawMiniIcon(ctx, 'res_soul', iconX + 13, iconY + 13, 40);
         ctx.restore();
       }
 
       if (of.tag) {
         ctx.save();
-        ctx.font = 'bold 8.5px "PingFang SC", sans-serif';
-        const tagW = Math.min(68, Math.max(42, Math.ceil(ctx.measureText(of.tag).width + 10)));
+        ctx.font = 'bold 10px "PingFang SC", sans-serif';
+        const tagW = Math.min(78, Math.max(48, Math.ceil(ctx.measureText(of.tag).width + 12)));
         ctx.fillStyle = of.sold ? '#78716c' : acc.tagBg;
-        App.UI.roundRect(ctx, cx + 8, cy + 8, tagW, 15, 4);
+        App.UI.roundRect(ctx, cx + 8, cy + 7, tagW, 17, 5);
         ctx.fill();
         ctx.fillStyle = '#fef08a';
         ctx.textAlign = 'center';
@@ -324,25 +324,25 @@
         ctx.restore();
       }
 
-      // 右侧商品标题与效用描述
-      const txtX = cx + 76;
-      const txtW = cw - 84;
+      // 右侧商品标题与大号效用描述
+      const txtX = cx + 86;
+      const txtW = cw - 96;
       ctx.save();
       ctx.textAlign = 'left';
       ctx.fillStyle = of.sold ? '#78716c' : acc.titleCol;
-      ctx.font = 'bold 12px "PingFang SC", serif';
-      ctx.fillText(fitSingleLine(ctx, of.title, txtW), txtX, cy + 31);
+      ctx.font = 'bold 14px "PingFang SC", serif';
+      ctx.fillText(fitSingleLine(ctx, of.title, txtW), txtX, cy + 32);
 
       ctx.fillStyle = of.sold ? '#78716c' : acc.descCol;
-      ctx.font = '10px "PingFang SC", sans-serif';
-      drawClampedLines(ctx, of.desc, txtX, cy + 50, txtW, 14, 2);
+      ctx.font = '12.5px "PingFang SC", sans-serif';
+      drawClampedLines(ctx, of.desc, txtX, cy + 54, txtW, 18, 2);
 
       // 木纹分隔细线
       ctx.strokeStyle = 'rgba(133, 77, 14, 0.18)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(cx + 10, cy + 86);
-      ctx.lineTo(cx + cw - 10, cy + 86);
+      ctx.moveTo(cx + 10, cy + 95);
+      ctx.lineTo(cx + cw - 10, cy + 95);
       ctx.stroke();
       ctx.restore();
 
@@ -351,21 +351,21 @@
       const btnLabel = of.sold
         ? '✓ 已购入库'
         : `${formatGold(of.price)} 铜钱${isHero ? '招募' : '购买'}`;
-      const btnY = cy + 91;
-      const btnInView = btnY + 31 > clipY && btnY < clipY + clipH;
-      App.UI.drawButton(ctx, cx + 10, btnY, cw - 20, 31, btnLabel, {
+      const btnY = cy + 100;
+      const btnInView = btnY + 34 > clipY && btnY < clipY + clipH;
+      App.UI.drawButton(ctx, cx + 10, btnY, cw - 20, 34, btnLabel, {
         r: 7,
         grad: of.sold ? undefined : acc.btnGrad,
         bg: of.sold ? '#8c7e6a' : undefined,
         border: of.sold ? '#b8afa0' : (canAfford ? '#fef08a' : '#fca5a5'),
         color: of.sold ? '#f5f5f4' : (canAfford ? '#fffbeb' : '#fecaca'),
-        fontSize: 11,
+        fontSize: 12.5,
         disabled: of.sold || !btnInView,
       }, btnInView ? () => {
         App.State.buyShopOffer(entry.realIdx);
       } : null);
       if (!of.sold) {
-        App.UI.drawMiniIcon(ctx, 'res_gold', cx + 18, cy + 98, 17);
+        App.UI.drawMiniIcon(ctx, 'res_gold', cx + 18, cy + 108, 18);
       }
     });
     ctx.restore();

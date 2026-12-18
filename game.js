@@ -22,6 +22,8 @@ require('./src/scenes/warehouseScene.js');
 require('./src/scenes/beastDungeonScene.js');
 require('./src/scenes/arenaScene.js');
 require('./src/scenes/duelScene.js');
+require('./src/scenes/raidBoss.js');
+require('./src/scenes/teamRaidScene.js');
 require('./src/scenes/beastScene.js');
 require('./src/scenes/activityScene.js');
 require('./src/scenes/wheelScene.js');

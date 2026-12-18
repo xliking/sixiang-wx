@@ -120,11 +120,16 @@
     const H = App.Platform.LOGICAL_H;
     const st = App.State.get();
 
-    ctx.fillStyle = '#d9c08c';
-    App.Platform.fillScreen(ctx);
+    App.UI.drawSceneBackdrop(ctx, ['bg_battle_chibi', 'bg_map', 'bg_battle'], {
+      baseColor: '#1a0c07',
+      alpha: 0.42,
+      topTint: 'rgba(28, 10, 6, 0.72)',
+      midTint: 'rgba(36, 14, 8, 0.52)',
+      botTint: 'rgba(18, 7, 4, 0.84)',
+    });
     App.Scenes.map.drawTopBar(ctx);
 
-    App.UI.drawPanel(ctx, 16, 58, W - 32, 474, { r: 14, bg: '#2c160c', border: '#d4a34b', lineWidth: 2.5 });
+    App.UI.drawPanel(ctx, 16, 58, W - 32, 474, { r: 14, bg: 'rgba(40, 19, 10, 0.90)', border: '#d4a34b', lineWidth: 2.5 });
 
     // 右上角统一 ✕ 关闭圆章按钮
     App.UI.drawCloseButton(ctx, W - 64, 70, 34, () => { if (!spinning) App.Main.goScene('map'); });

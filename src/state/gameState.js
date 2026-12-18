@@ -167,7 +167,7 @@
       days: items.map((it) => ({
         day: it.day,
         gold: 1800 + it.day * 450 + (lv - 1) * 85,
-        soul: 65 + it.day * 18 + (lv - 1) * 3,
+        soul: 20 + it.day * 5 + Math.min(35, Math.floor((lv - 1) / 2)),
         label: it.label,
         tag: it.tag,
       })),
@@ -178,7 +178,7 @@
     switch (kind) {
       case 'enhance': return P.equipEnhanceBaseCost + n * P.equipEnhanceStepCost;
       case 'generalUp': return P.generalUpgradeBaseCost + n * P.generalUpgradeStepCost;
-      case 'generalStar': return n * P.starUpSoulPerStar;
+      case 'generalStar': return n * n * P.starUpSoulPerStar;
       case 'beastFeed': return P.beastUpgradeBaseCost + n * P.beastUpgradeStepCost;
       case 'beastStar': return n * P.beastStarSoulPerStar;
       default: return 0;
@@ -689,7 +689,7 @@
     const lv = Math.max(1, state.lordLevel || 1);
     return {
       gold: (def.gold || 0) + (lv - 1) * 35,
-      soul: (def.soul || 0) + (lv - 1) * 2,
+      soul: (def.soul || 0) + Math.min(18, Math.floor((lv - 1) / 3)),
       exp: def.exp || 0,
       itemId: def.itemId || null,
     };
@@ -699,7 +699,7 @@
     const lv = Math.max(1, state.lordLevel || 1);
     return {
       gold: (box.gold || 0) + (lv - 1) * 60,
-      soul: (box.soul || 0) + (lv - 1) * 3,
+      soul: (box.soul || 0) + Math.min(25, Math.floor((lv - 1) / 2)),
       itemId: box.itemId || null,
       itemCount: box.itemCount || 1,
     };
@@ -741,7 +741,7 @@
     const lv = Math.max(1, state.lordLevel || 1);
     return {
       gold: (def.gold || 0) + (lv - 1) * 120,
-      soul: (def.soul || 0) + (lv - 1) * 5,
+      soul: (def.soul || 0) + Math.min(45, lv - 1),
       ingot: def.ingot || 0,
       exp: def.exp || 0,
       itemId: def.itemId || null,
@@ -1037,6 +1037,8 @@
     equipArtifact: (artifactId) => act('/api/equip/artifact-equip', { artifactId: artifactId || null }),
     demonRedeem: (id) => act('/api/demon/redeem', { id }),
     arenaReward: () => act('/api/arena/reward', {}, { color: '#fde047' }),
+    teamRaidTicket: () => act('/api/team-raid/ticket', {}, { silent: true, parallel: true }),
+    teamRaidClaim: (battleId) => act('/api/team-raid/claim', { battleId }, { silent: true, parallel: true }),
     saveArenaDefense: (clear) => act('/api/arena/defense', { clear: !!clear }, { color: '#fde047' }),
     bazhenStart: (tier) => act('/api/bazhen/start', { tier: tier || 1 }, { color: '#fde047' }),
     bazhenNode: (nodeId, action, targetId) => act('/api/bazhen/node', { nodeId, action: action || '', targetId: targetId || '' }, { color: '#fde047' }),

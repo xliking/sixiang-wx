@@ -43,11 +43,11 @@
   };
   const QUAL_COLOR = { blue: '#38bdf8', purple: '#d4a34b', gold: '#facc15' };
 
-  const COLS = 5;
+  const COLS = 4;
   const ROWS = 3;
-  const PER_PAGE = COLS * ROWS; // 5列 × 3行 = 每页15件高密度排布
-  const LEFT_X = 24, PANE_Y = 118, LEFT_W = 540, PANE_H = 400;
-  const RIGHT_X = 574, RIGHT_W = 362;
+  const PER_PAGE = COLS * ROWS; // 4列 × 3行 = 宽敞大卡
+  let LEFT_X = 24, PANE_Y = 120, LEFT_W = 540, PANE_H = 402;
+  let RIGHT_X = 574, RIGHT_W = 362;
 
   const ART_FILTERS = [
     { id: 'all', label: '全部' },
@@ -130,57 +130,34 @@
     drawCornerOrnaments(ctx, x + 2, y + 2, w - 4, h - 4, borderCol);
   }
 
-  function drawTabGlyph(ctx, id, cx, cy, col) {
+  // 古风三国鎏金印章徽记（替代违和的扁平彩色小图标）
+  function drawTabGlyph(ctx, id, cx, cy, col, active) {
+    const GLYPHS = {
+      enhance: '淬',
+      star: '星',
+      synth: '熔',
+      advance: '破',
+      reforge: '炼',
+      artifact: '宝',
+    };
+    const ch = GLYPHS[id] || '锻';
     ctx.save();
-    ctx.strokeStyle = col;
-    ctx.fillStyle = col;
-    ctx.lineWidth = 1.6;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    if (id === 'enhance') {
-      ctx.beginPath();
-      ctx.moveTo(cx - 5, cy + 5); ctx.lineTo(cx + 2, cy - 2);
-      ctx.stroke();
-      ctx.save();
-      ctx.translate(cx + 2, cy - 2); ctx.rotate(-Math.PI / 4);
-      ctx.fillRect(-5, -3, 10, 5);
-      ctx.restore();
-    } else if (id === 'star') {
-      ctx.beginPath();
-      for (let i = 0; i < 5; i++) {
-        const a1 = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
-        const a2 = a1 + Math.PI / 5;
-        ctx.lineTo(cx + Math.cos(a1) * 6.5, cy + Math.sin(a1) * 6.5);
-        ctx.lineTo(cx + Math.cos(a2) * 2.8, cy + Math.sin(a2) * 2.8);
-      }
-      ctx.closePath(); ctx.fill();
-    } else if (id === 'synth') {
-      ctx.beginPath();
-      ctx.arc(cx, cy + 1, 5.2, 0, Math.PI);
-      ctx.closePath(); ctx.fill();
-      ctx.fillRect(cx - 6, cy - 2.5, 12, 2.2);
-      ctx.beginPath();
-      ctx.moveTo(cx - 3.5, cy + 5); ctx.lineTo(cx - 5, cy + 7.5);
-      ctx.moveTo(cx + 3.5, cy + 5); ctx.lineTo(cx + 5, cy + 7.5);
-      ctx.stroke();
-    } else if (id === 'advance') {
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - 7); ctx.lineTo(cx + 4.5, cy + 1); ctx.lineTo(cx, cy - 1); ctx.lineTo(cx - 4.5, cy + 1);
-      ctx.closePath(); ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(cx - 4, cy + 5); ctx.lineTo(cx, cy + 1.5); ctx.lineTo(cx + 4, cy + 5);
-      ctx.stroke();
-    } else if (id === 'reforge') {
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - 6.5); ctx.lineTo(cx + 5.5, cy); ctx.lineTo(cx, cy + 6.5); ctx.lineTo(cx - 5.5, cy);
-      ctx.closePath(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(cx, cy, 2, 0, Math.PI * 2); ctx.fill();
-    } else if (id === 'artifact') {
-      ctx.beginPath();
-      ctx.arc(cx, cy - 2.8, 3, 0, Math.PI * 2);
-      ctx.arc(cx, cy + 3, 4.4, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, 11.5, 0, Math.PI * 2);
+    const bg = ctx.createRadialGradient(cx, cy - 3, 2, cx, cy, 12);
+    bg.addColorStop(0, active ? '#9a3412' : '#4a2511');
+    bg.addColorStop(1, active ? '#451a03' : '#241007');
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.strokeStyle = active ? '#fde047' : '#b4823c';
+    ctx.lineWidth = active ? 1.6 : 1.2;
+    ctx.stroke();
+
+    ctx.fillStyle = active ? '#fef08a' : '#e7c888';
+    ctx.font = 'bold 12px "STKaiti", "PingFang SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ch, cx, cy + 0.5);
     ctx.restore();
   }
 
@@ -263,16 +240,18 @@
     const px = LEFT_X, py = PANE_Y, pw = LEFT_W, ph = PANE_H;
     drawStageBox(ctx, px, py, pw, ph, '#28150b', '#190c06', '#92400e');
 
-    // 顶部筛选胶囊栏
+    // 顶部筛选胶囊栏（大号按钮，全宽自适应）
+    const fGap = 8;
+    const fW = Math.floor((pw - 24 - fGap * (FILTERS.length - 1)) / FILTERS.length);
     FILTERS.forEach((f, i) => {
-      const fx = px + 12 + i * 131, fy = py + 9, fw = 123, fh = 24;
+      const fx = px + 12 + i * (fW + fGap), fy = py + 9, fh = 30;
       const on = filterMode === f.id;
-      App.UI.drawButton(ctx, fx, fy, fw, fh, f.label, {
-        r: 12,
+      App.UI.drawButton(ctx, fx, fy, fW, fh, f.label, {
+        r: 14,
         grad: on ? ['#d97706', '#92400e'] : ['#3b1f10', '#271309'],
         border: on ? '#fef08a' : '#78350f',
         color: on ? '#fffbeb' : '#d6c4a8',
-        fontSize: 11,
+        fontSize: 13,
       }, () => { filterMode = f.id; page = 0; });
     });
 
@@ -292,66 +271,73 @@
       ctx.fillStyle = '#d6c4a8';
       ctx.font = 'bold 14px "PingFang SC", sans-serif';
       ctx.fillText('当前分类下暂无装备', px + pw / 2, py + 195);
-      ctx.font = '11.5px "PingFang SC", sans-serif';
+      ctx.font = '12px "PingFang SC", sans-serif';
       ctx.fillStyle = '#a89070';
-      ctx.fillText('可切换上方筛选，或前往九州征战获取神兵', px + pw / 2, py + 220);
+      ctx.fillText('可切换上方筛选，或前往九州征战获取神兵', px + pw / 2, py + 222);
       ctx.restore();
       return null;
     }
 
+    const colGap = 8;
+    const rowGap = 7;
+    const cw = Math.floor((pw - 24 - colGap * (COLS - 1)) / COLS);
+    const ch = 102;
+    const iconSz = 50;
+
     list.slice(page * PER_PAGE, (page + 1) * PER_PAGE).forEach((eq, i) => {
       const col = i % COLS, row = Math.floor(i / COLS);
-      const cw = 98, ch = 98;
-      const cx = px + 12 + col * 104.5, cy = py + 41 + row * 104;
+      const cx = px + 12 + col * (cw + colGap), cy = py + 46 + row * (ch + rowGap);
       const tpl = C.EQUIP_TEMPLATES[eq.tplId];
       const qCol = QUAL_COLOR[tpl.quality] || '#38bdf8';
       const on = eq.uid === selectedUid;
       const owner = ownerLabel(eq);
 
       App.UI.drawPanel(ctx, cx, cy, cw, ch, {
-        r: 8,
+        r: 9,
         bg: on ? '#4a2511' : '#241209',
         border: on ? '#fde047' : qCol,
-        lineWidth: on ? 2.2 : 1.3,
+        lineWidth: on ? 2.4 : 1.4,
       });
 
-      App.Sprites.drawEquipIcon(ctx, eq.tplId, cx + 27, cy + 5, 44, {
-        radius: 7, border: on ? '#fef08a' : qCol, lineWidth: on ? 2 : 1.4,
+      App.Sprites.drawEquipIcon(ctx, eq.tplId, cx + Math.round((cw - iconSz) / 2), cy + 5, iconSz, {
+        radius: 8, border: on ? '#fef08a' : qCol, lineWidth: on ? 2 : 1.4,
       });
 
-      // 右上角模式专属角标
-      let badge = '+' + (eq.enhance || 0);
-      if (activeTab === 'star') badge = (eq.star || 0) + '★';
-      else if (activeTab === 'advance') badge = (eq.advance || 0) + '阶';
-      if (activeTab !== 'reforge') {
+      // 右上角模式专属角标（0 级/0 星/0 阶不显示冗余 +0）
+      let badgeVal = eq.enhance || 0;
+      let badge = '+' + badgeVal;
+      if (activeTab === 'star') { badgeVal = eq.star || 0; badge = badgeVal + '★'; }
+      else if (activeTab === 'advance') { badgeVal = eq.advance || 0; badge = badgeVal + '阶'; }
+      if (activeTab !== 'reforge' && badgeVal > 0) {
         ctx.save();
-        ctx.fillStyle = 'rgba(15, 7, 3, 0.88)';
-        App.UI.roundRect(ctx, cx + cw - 29, cy + 4, 25, 14, 4);
+        ctx.font = 'bold 10px "PingFang SC", sans-serif';
+        const bw = Math.max(26, Math.ceil(ctx.measureText(badge).width) + 8);
+        ctx.fillStyle = 'rgba(15, 7, 3, 0.90)';
+        App.UI.roundRect(ctx, cx + cw - bw - 4, cy + 4, bw, 16, 4);
         ctx.fill();
         ctx.strokeStyle = modeAccent;
-        ctx.lineWidth = 0.9;
+        ctx.lineWidth = 1;
         ctx.stroke();
         ctx.fillStyle = '#fef08a';
-        ctx.font = 'bold 8.5px "PingFang SC", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(badge, cx + cw - 16.5, cy + 11);
+        ctx.fillText(badge, cx + cw - bw / 2 - 4, cy + 12);
         ctx.restore();
       }
 
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = on ? '#fef9c3' : '#f3e5c3';
-      ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-      ctx.fillText(tpl.name.slice(0, 7), cx + cw / 2, cy + 62, cw - 8);
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText(tpl.name.slice(0, 7), cx + cw / 2, cy + 68, cw - 10);
 
       if (activeTab === 'reforge') {
         const affs = eq.affixes || [];
         for (let k = 0; k < 3; k++) {
           const af = affs[k];
-          const dotX = cx + cw / 2 - 14 + k * 14, dotY = cy + 72;
+          const dotX = cx + cw / 2 - 14 + k * 14, dotY = cy + 77;
           ctx.beginPath();
-          ctx.arc(dotX, dotY, 3.8, 0, Math.PI * 2);
+          ctx.arc(dotX, dotY, 4, 0, Math.PI * 2);
           ctx.fillStyle = af ? (AFFIX_QUAL[af.quality] || AFFIX_QUAL.blue).color : '#44403c';
           ctx.fill();
           ctx.strokeStyle = '#0c0a09';
@@ -359,24 +345,28 @@
           ctx.stroke();
         }
       } else {
-        ctx.fillStyle = '#fbbf24';
-        ctx.font = '9px "PingFang SC", sans-serif';
-        ctx.fillText(`+${eq.enhance || 0} · ${eq.star || 0}★ · ${eq.advance || 0}阶`, cx + cw / 2, cy + 75, cw - 8);
+        const parts = [];
+        if ((eq.enhance || 0) > 0) parts.push('+' + eq.enhance);
+        if ((eq.star || 0) > 0) parts.push(eq.star + '★');
+        if ((eq.advance || 0) > 0) parts.push(eq.advance + '阶');
+        ctx.fillStyle = parts.length ? '#fbbf24' : '#b8a082';
+        ctx.font = '10px "PingFang SC", sans-serif';
+        ctx.fillText(parts.length ? parts.join(' · ') : ((C.QUALITIES[tpl.quality] || {}).name || '神兵'), cx + cw / 2, cy + 80, cw - 10);
       }
 
-      ctx.fillStyle = owner ? 'rgba(21, 128, 61, 0.42)' : 'rgba(68, 64, 60, 0.38)';
-      App.UI.roundRect(ctx, cx + 8, cy + 80, cw - 16, 14, 4);
+      ctx.fillStyle = owner ? 'rgba(21, 128, 61, 0.44)' : 'rgba(68, 64, 60, 0.40)';
+      App.UI.roundRect(ctx, cx + 8, cy + 84, cw - 16, 15, 4);
       ctx.fill();
-      ctx.fillStyle = owner ? '#86efac' : '#a8a29e';
-      ctx.font = 'bold 8.5px "PingFang SC", sans-serif';
-      ctx.fillText(owner ? `${owner} 装备` : '闲置在库', cx + cw / 2, cy + 90, cw - 20);
+      ctx.fillStyle = owner ? '#86efac' : '#b8b0a4';
+      ctx.font = 'bold 10px "PingFang SC", sans-serif';
+      ctx.fillText(owner ? `${owner} 装备` : '闲置在库', cx + cw / 2, cy + 95, cw - 20);
       ctx.restore();
 
       App.UI.addHit(cx, cy, cw, ch, () => { selectedUid = eq.uid; });
     });
 
     const fy = py + ph - 32;
-    App.UI.drawPagination(ctx, px + 12, fy, pw - 24, 24, page, maxPage + 1, (p) => {
+    App.UI.drawPagination(ctx, px + 12, fy, pw - 24, 26, page, maxPage + 1, (p) => {
       page = p;
       selectedUid = null;
     }, { bg: '#451a03', border: '#d97706' });
@@ -463,8 +453,8 @@
     ctx.save();
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 15.5px "PingFang SC", serif';
-    ctx.fillText(`${tpl.name}  +${en}`, tx, ry + 34, tw);
+    ctx.font = 'bold 16.5px "PingFang SC", serif';
+    ctx.fillText(en > 0 ? `${tpl.name}  +${en}` : tpl.name, tx, ry + 34, tw);
 
     ctx.fillStyle = '#fdba74';
     ctx.font = '11px "PingFang SC", sans-serif';
@@ -489,25 +479,25 @@
 
     drawStatCompareGrid(ctx, rx + 16, ry + 118, rw - 32, curB, nextB, isMax, '#4ade80');
 
-    // 套装/散件简述信息框
-    App.UI.drawPanel(ctx, rx + 16, ry + 208, rw - 32, 48, { r: 8, bg: 'rgba(18, 8, 4, 0.55)', border: 'rgba(180, 83, 9, 0.45)', lineWidth: 1 });
+    // 套装/散件简述信息框（自动换行大字号，绝不横向挤压变形）
+    App.UI.drawPanel(ctx, rx + 16, ry + 206, rw - 32, 56, { r: 8, bg: 'rgba(18, 8, 4, 0.55)', border: 'rgba(180, 83, 9, 0.45)', lineWidth: 1 });
     ctx.save();
     ctx.textAlign = 'left';
     if (tpl.setId && C.EQUIP_SETS && C.EQUIP_SETS[tpl.setId]) {
       const sCfg = C.EQUIP_SETS[tpl.setId];
       ctx.fillStyle = '#fde047';
-      ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-      ctx.fillText(`套装【${sCfg.name}】`, rx + 26, ry + 226, rw - 52);
-      ctx.fillStyle = '#e7d5b8';
-      ctx.font = '10px "PingFang SC", sans-serif';
-      ctx.fillText(sCfg.bonuses.map((b) => b.desc).join(' · '), rx + 26, ry + 245, rw - 52);
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText(`套装【${sCfg.name}】`, rx + 26, ry + 224, rw - 52);
+      ctx.fillStyle = '#f3e5c3';
+      ctx.font = '11px "PingFang SC", sans-serif';
+      App.UI.drawWrappedText(ctx, sCfg.bonuses.map((b) => b.desc).join(' · '), rx + 26, ry + 240, rw - 52, 14.5, 'left');
     } else {
       ctx.fillStyle = '#fde68a';
-      ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-      ctx.fillText('★ 散件传世名器 · 无需凑套直接生效高额白值', rx + 26, ry + 226, rw - 52);
-      ctx.fillStyle = '#e7d5b8';
-      ctx.font = '10px "PingFang SC", sans-serif';
-      ctx.fillText(tpl.desc || '百炼精钢锻打，沙场利器', rx + 26, ry + 245, rw - 52);
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText('★ 散件传世名器 · 无需凑套直接生效高额白值', rx + 26, ry + 224, rw - 52);
+      ctx.fillStyle = '#f3e5c3';
+      ctx.font = '11px "PingFang SC", sans-serif';
+      App.UI.drawWrappedText(ctx, tpl.desc || '百炼精钢锻打，沙场利器', rx + 26, ry + 240, rw - 52, 14.5, 'left');
     }
     ctx.restore();
 
@@ -1612,50 +1602,65 @@
   function render(ctx, rawTime) {
     const time = rawTime || 0;
     const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : { panelLeft: 14, panelRight: W - 14, panelW: W - 28 };
+    const PX = safe.panelLeft, PR = safe.panelRight, PW = safe.panelW;
     const st = App.State.get();
+
+    // 全屏自适应左右分殿宽度
+    LEFT_X = PX + 10;
+    PANE_Y = 120;
+    LEFT_W = Math.round((PW - 30) * 0.58);
+    PANE_H = 402;
+    RIGHT_X = LEFT_X + LEFT_W + 10;
+    RIGHT_W = PR - 10 - RIGHT_X;
 
     ctx.fillStyle = '#1b0e07';
     App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
-    drawStageBox(ctx, 14, 58, W - 28, 474, '#3a1d0e', '#241108', '#d97706');
+    drawStageBox(ctx, PX, 58, PW, 474, '#3a1d0e', '#241108', '#d97706');
 
-    App.UI.drawPanel(ctx, 24, 65, W - 48, 46, { r: 10, bg: '#1c0b05', border: '#b45309', lineWidth: 1.6 });
+    App.UI.drawPanel(ctx, PX + 10, 64, PW - 20, 48, { r: 10, bg: '#1c0b05', border: '#b45309', lineWidth: 1.6 });
 
     const forgeIcon = App.Assets.get('icon_forge');
-    if (forgeIcon) ctx.drawImage(forgeIcon, 32, 70, 36, 36);
+    if (forgeIcon) ctx.drawImage(forgeIcon, PX + 18, 70, 36, 36);
     ctx.save();
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 16px "PingFang SC", serif';
-    ctx.fillText('锻器坊', 73, 88);
+    ctx.font = 'bold 16.5px "PingFang SC", serif';
+    ctx.fillText('锻器坊', PX + 59, 88);
     ctx.restore();
 
+    const tabStartX = PX + 120;
+    const tabGap = 8;
+    const tabAvailW = (PR - 56) - tabStartX;
+    const tw = Math.floor((tabAvailW - tabGap * (TABS.length - 1)) / TABS.length);
+    const th = 36;
     TABS.forEach((tab, idx) => {
-      const tx = 136 + idx * 116, ty = 71, tw = 110, th = 34;
+      const tx = tabStartX + idx * (tw + tabGap), ty = 70;
       const on = activeTab === tab.id;
       ctx.save();
-      App.UI.roundRect(ctx, tx, ty, tw, th, 8);
+      App.UI.roundRect(ctx, tx, ty, tw, th, 9);
       if (on) {
         const g = ctx.createLinearGradient(tx, ty, tx, ty + th);
         g.addColorStop(0, tab.grad[0]);
         g.addColorStop(1, tab.grad[1]);
         ctx.fillStyle = g;
       } else {
-        ctx.fillStyle = 'rgba(56, 28, 14, 0.72)';
+        ctx.fillStyle = 'rgba(56, 28, 14, 0.78)';
       }
       ctx.fill();
-      ctx.strokeStyle = on ? '#fef08a' : 'rgba(217, 119, 6, 0.45)';
-      ctx.lineWidth = on ? 2 : 1.1;
+      ctx.strokeStyle = on ? '#fef08a' : 'rgba(217, 119, 6, 0.48)';
+      ctx.lineWidth = on ? 2.2 : 1.2;
       ctx.stroke();
 
-      drawTabGlyph(ctx, tab.id, tx + 22, ty + th / 2, on ? '#fef08a' : tab.accent);
+      drawTabGlyph(ctx, tab.id, tx + 22, ty + th / 2, on ? '#fef08a' : tab.accent, on);
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = on ? '#fffbeb' : '#e7d5b8';
-      ctx.font = `bold ${on ? 14 : 13}px "PingFang SC", sans-serif`;
-      ctx.fillText(tab.label, tx + 38, ty + th / 2 + 0.5);
+      ctx.font = `bold ${on ? 15 : 14}px "PingFang SC", sans-serif`;
+      ctx.fillText(tab.label, tx + 40, ty + th / 2 + 0.5, tw - 46);
 
       if (on) {
         ctx.fillStyle = '#fde047';
@@ -1667,7 +1672,7 @@
       App.UI.addHit(tx, ty, tw, th, () => switchTab(tab.id));
     });
 
-    App.UI.drawCloseButton(ctx, W - 68, 72, 32, () => App.Main.goScene('map'));
+    App.UI.drawCloseButton(ctx, PR - 48, 72, 32, () => App.Main.goScene('map'));
 
     if (activeTab === 'enhance') renderEnhancePage(ctx, st, time);
     else if (activeTab === 'star') renderStarPage(ctx, st, time);

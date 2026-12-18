@@ -6,45 +6,98 @@
   const BACK = { arena: 'arena', beast: 'beastDungeon', demon: 'demon', tower: 'tower', city: 'map', bazhen_v2: 'bazhen', citywar: 'cityWar' };
   const backOf = (b) => b.backScene || BACK[b.mode] || 'challenge';
 
+  // 确定性伪随机哈希 [0, 1)，避免线性 seed 导致粒子排成规律斜线
+  function weatherHash(n) {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+    return x - Math.floor(x);
+  }
+
   function drawWeatherAmbient(ctx, weather, W, H, time) {
     if (!weather || !weather.particle) return;
     const vp = App.Platform.getViewport ? App.Platform.getViewport() : { left: 0, width: W };
     const pType = weather.particle;
     const t = time || 0;
+    const count = pType === 'ember' ? 32 : 26;
+    const spanW = vp.width + 100;
+    const spanH = 360;
     ctx.save();
-    for (let i = 0; i < 24; i++) {
-      const seed = i * 97.3;
-      const sx = vp.left + ((seed * 13 + t * (pType === 'snow' ? 42 : (pType === 'mist' ? 18 : 115))) % (vp.width + 80)) - 40;
-      const sy = 56 + ((seed * 7 + t * (pType === 'ember' ? -36 : (pType === 'rain' ? 155 : 28)) + 3600) % 345);
-      if (pType === 'rain') {
-        ctx.strokeStyle = 'rgba(192, 132, 252, 0.28)';
-        ctx.lineWidth = 1.2;
+    for (let i = 0; i < count; i++) {
+      const rx = weatherHash(i * 3.17 + 1.1);
+      const ry = weatherHash(i * 5.73 + 2.9);
+      const rv = weatherHash(i * 7.41 + 4.3);
+      const rp = weatherHash(i * 11.13 + 6.7);
+      const spd = 0.65 + rv * 0.85;
+      const phase = rp * Math.PI * 2;
+
+      if (pType === 'ember') {
+        // 火焰火星：乘风斜向上随机飘散，带轻柔风摆、呼吸闪烁、顶端淡出与余烬拖尾
+        const vx = (28 + rv * 52) * spd;
+        const vy = -(26 + (1 - rv * 0.4) * 42) * spd;
+        const rawY = ((ry * spanH + t * vy) % spanH + spanH) % spanH;
+        const progress = 1 - rawY / spanH; // 0(底部诞生) -> 1(顶部消散)
+        const swayX = Math.sin(t * (1.8 + rv * 2.2) + phase) * (10 + rp * 14);
+        const swayY = Math.cos(t * (1.4 + rp * 1.6) + phase) * 5;
+        const sx = vp.left - 50 + (((rx * spanW + t * vx) % spanW + spanW) % spanW) + swayX;
+        const sy = 54 + rawY + swayY;
+        const flicker = 0.55 + 0.45 * Math.sin(t * (5.5 + rv * 6) + phase * 2);
+        const fade = Math.min(1, progress * 3.5) * Math.min(1, (1 - progress) * 2.6);
+        const alpha = Math.max(0.05, Math.min(0.92, flicker * fade * (0.55 + rv * 0.45)));
+        const r = 1.0 + Math.pow(rv, 1.5) * 2.2;
+
+        // 暖色柔光晕（仅较大火星）
+        if (r > 1.9) {
+          ctx.fillStyle = `rgba(249, 115, 22, ${(alpha * 0.28).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, r * 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // 细微余烬飘尾
+        ctx.strokeStyle = `rgba(251, 146, 60, ${(alpha * 0.45).toFixed(3)})`;
+        ctx.lineWidth = Math.max(0.7, r * 0.55);
         ctx.beginPath();
         ctx.moveTo(sx, sy);
-        ctx.lineTo(sx - 6, sy + 14);
+        ctx.lineTo(sx - vx * 0.08, sy - vy * 0.08);
         ctx.stroke();
-      } else if (pType === 'snow') {
-        ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
+
+        // 炽亮火星核心
+        ctx.fillStyle = i % 3 === 0
+          ? `rgba(254, 240, 138, ${alpha.toFixed(3)})`
+          : (i % 3 === 1
+            ? `rgba(251, 146, 60, ${alpha.toFixed(3)})`
+            : `rgba(249, 115, 22, ${(alpha * 0.9).toFixed(3)})`);
         ctx.beginPath();
-        ctx.arc(sx, sy, 1.8 + (i % 3) * 0.7, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (pType === 'ember') {
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(251, 146, 60, 0.48)' : 'rgba(253, 224, 71, 0.42)';
-        ctx.beginPath();
-        ctx.arc(sx, sy, 1.6 + (i % 2) * 0.8, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (pType === 'mist') {
-        ctx.fillStyle = 'rgba(153, 246, 228, 0.05)';
-        ctx.beginPath();
-        ctx.ellipse(sx, sy, 48, 12, 0, 0, Math.PI * 2);
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.strokeStyle = pType === 'sand' ? 'rgba(251, 191, 36, 0.24)' : 'rgba(254, 240, 138, 0.20)';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(sx + 18, sy + 2);
-        ctx.stroke();
+        const vx = pType === 'snow' ? 32 * spd : (pType === 'mist' ? 16 * spd : 95 * spd);
+        const vy = pType === 'rain' ? 165 * spd : (pType === 'snow' ? 28 * spd : 22 * spd);
+        const sx = vp.left - 50 + (((rx * spanW + t * vx + Math.sin(t * 1.5 + phase) * (pType === 'snow' ? 14 : 4)) % spanW + spanW) % spanW);
+        const sy = 56 + (((ry * spanH + t * vy) % spanH + spanH) % spanH);
+        if (pType === 'rain') {
+          ctx.strokeStyle = 'rgba(192, 132, 252, 0.28)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx - 6, sy + 14);
+          ctx.stroke();
+        } else if (pType === 'snow') {
+          ctx.fillStyle = `rgba(224, 242, 254, ${(0.32 + rv * 0.35).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 1.4 + rv * 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pType === 'mist') {
+          ctx.fillStyle = 'rgba(153, 246, 228, 0.05)';
+          ctx.beginPath();
+          ctx.ellipse(sx, sy, 42 + rv * 24, 10 + rp * 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.strokeStyle = pType === 'sand' ? 'rgba(251, 191, 36, 0.24)' : 'rgba(254, 240, 138, 0.20)';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + 16 + rv * 10, sy + 2);
+          ctx.stroke();
+        }
       }
     }
     ctx.restore();
@@ -428,7 +481,7 @@
 
     ctx.save();
     ctx.font = 'bold 14px "PingFang SC", serif';
-    const rawTitleW = ctx.measureText(titleText).width;
+    const rawTitleW = App.UI.measureTextCached(ctx, titleText);
     ctx.restore();
 
     const rightEdge = safe.topBarRight;
@@ -442,16 +495,46 @@
     if (headerX < leftBarRight + 8) headerX = leftBarRight + 8;
     if (headerX + totalCenterGroupW > rightSafeX) headerX = rightSafeX - totalCenterGroupW;
 
-    App.UI.drawWoodHeader(ctx, headerX, 6, headerW, 38);
-    ctx.save();
-    ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 14px "PingFang SC", serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const titleAreaW = headerW - (hasRoundBadge ? 48 : 20);
-    const titleCenterX = headerX + (hasRoundBadge ? (headerW - 36) / 2 + 4 : headerW / 2);
-    ctx.fillText(titleText, titleCenterX, 25.5, Math.max(80, titleAreaW));
-    ctx.restore();
+    // ★ 世界BOSS 战斗顶部三栏横幅仅开场展示 3.5 秒后淡出，避免常驻遮挡BOSS与飘字；左上角保留极简倒计时与伤害胶囊
+    const isRaidBattle = !!(battle.level && battle.level.raid);
+    const raidTotalSec = isRaidBattle ? (battle.level.raid.seconds || 75) : 0;
+    const raidElapsed = isRaidBattle ? Math.max(0, raidTotalSec - (battle.raidTimeLeft || 0)) : 0;
+    const raidBannerAlpha = !isRaidBattle ? 1 : (raidElapsed <= 2.8 ? 1 : (raidElapsed >= 3.6 ? 0 : (3.6 - raidElapsed) / 0.8));
+
+    if (isRaidBattle && raidBannerAlpha < 0.95) {
+      const dmgVal = Math.round(battle.raidDamage || 0);
+      const dmgStr = dmgVal >= 10000 ? `${(dmgVal / 10000).toFixed(1)}万` : `${dmgVal}`;
+      const compactTxt = `倒计时 ${Math.ceil(battle.raidTimeLeft || 0)}s · 伤 ${dmgStr}`;
+      ctx.save();
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      const cw = Math.ceil(ctx.measureText(compactTxt).width) + 22;
+      const cx0 = safe.left + 8;
+      App.UI.roundRect(ctx, cx0, 8, cw, 26, 13);
+      ctx.fillStyle = 'rgba(28, 14, 6, 0.80)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(212, 163, 75, 0.72)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(compactTxt, cx0 + cw / 2, 21.5);
+      ctx.restore();
+    }
+
+    if (raidBannerAlpha > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = raidBannerAlpha;
+      App.UI.drawWoodHeader(ctx, headerX, 6, headerW, 38);
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 14px "PingFang SC", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const titleAreaW = headerW - (hasRoundBadge ? 48 : 20);
+      const titleCenterX = headerX + (hasRoundBadge ? (headerW - 36) / 2 + 4 : headerW / 2);
+      ctx.fillText(titleText, titleCenterX, 25.5, Math.max(80, titleAreaW));
+      ctx.restore();
+    }
 
     if (hasRoundBadge) {
       const displayRound = battle.special && (battle.special.type === 'pass' || battle.special.type === 'xian' || battle.special.type === 'mo' || battle.special.type === 'beast_xian' || battle.special.type === 'beast_mo' || battle.special.type === 'bazhen')
@@ -575,10 +658,15 @@
         }
         subBannerY += 27;
       } else if (battle.level && battle.level.raid) {
-        drawFittedBannerPill(ctx, W / 2, subBannerY, 24, `讨伐倒计时 ${Math.ceil(battle.raidTimeLeft)} 秒  ·  本场已造成伤害 ${Math.round(battle.raidDamage || 0)}`, {
-          maxW: W - 44, minW: 260, fontSize: 11.5, bg: 'rgba(34, 17, 7, 0.90)', border: '#d4a34b', color: '#fef08a',
-        });
-        subBannerY += 27;
+        if (raidBannerAlpha > 0.02) {
+          ctx.save();
+          ctx.globalAlpha = raidBannerAlpha;
+          drawFittedBannerPill(ctx, W / 2, subBannerY, 24, `讨伐倒计时 ${Math.ceil(battle.raidTimeLeft)} 秒  ·  本场已造成伤害 ${Math.round(battle.raidDamage || 0)}`, {
+            maxW: W - 44, minW: 260, fontSize: 11.5, bg: 'rgba(34, 17, 7, 0.90)', border: '#d4a34b', color: '#fef08a',
+          });
+          ctx.restore();
+          subBannerY += 27;
+        }
       }
 
       if (battle.activeDisaster) {
@@ -595,9 +683,9 @@
         subBannerY += 26;
       }
 
-      // ★ 战场天时地形 & 已激活四象流派/宿命羁绊实时总览条（点击可弹出完整加持说明！）
+      // ★ 战场天时地形 & 已激活四象流派/宿命羁绊实时总览条（世界BOSS 仅开场展示后淡出，避免遮挡战斗）
       drawWeatherAmbient(ctx, battle.weather, W, H, time);
-      if (battle.weather || (battle.activeFourSymbols && battle.activeFourSymbols.length) || (battle.activeBonds && battle.activeBonds.length)) {
+      if (raidBannerAlpha > 0.02 && (battle.weather || (battle.activeFourSymbols && battle.activeFourSymbols.length) || (battle.activeBonds && battle.activeBonds.length))) {
         const parts = [];
         if (battle.weather) parts.push(`天时【${battle.weather.name}】`);
         if (battle.activeFourSymbols && battle.activeFourSymbols.length) {
@@ -611,6 +699,8 @@
         }
         const infoTxt = parts.join('  |  ');
         const infoCol = (battle.weather && battle.weather.color) || '#fde047';
+        ctx.save();
+        ctx.globalAlpha = raidBannerAlpha;
         const pillBox = drawFittedBannerPill(ctx, W / 2, subBannerY, 22, infoTxt, {
           maxW: W - 44,
           minW: 240,
@@ -619,12 +709,15 @@
           border: infoCol,
           color: '#fef3c7',
         });
-        App.UI.addHit(pillBox.x, subBannerY, pillBox.w, 22, () => {
-          const wDesc = battle.weather ? `${battle.weather.name}（${battle.weather.desc}）` : '';
-          const fsDesc = (battle.activeFourSymbols || []).map((s) => s.shortName).join('、');
-          const bDesc = (battle.activeBonds || []).map((b) => b.name).join('、');
-          App.UI.showToast(`${wDesc}${fsDesc ? ' · 四象:' + fsDesc : ''}${bDesc ? ' · 羁绊:' + bDesc : ''}`, '#fde047');
-        });
+        ctx.restore();
+        if (!isRaidBattle) {
+          App.UI.addHit(pillBox.x, subBannerY, pillBox.w, 22, () => {
+            const wDesc = battle.weather ? `${battle.weather.name}（${battle.weather.desc}）` : '';
+            const fsDesc = (battle.activeFourSymbols || []).map((s) => s.shortName).join('、');
+            const bDesc = (battle.activeBonds || []).map((b) => b.name).join('、');
+            App.UI.showToast(`${wDesc}${fsDesc ? ' · 四象:' + fsDesc : ''}${bDesc ? ' · 羁绊:' + bDesc : ''}`, '#fde047');
+          });
+        }
         subBannerY += 25;
       }
     }
@@ -2604,5 +2697,9 @@
   }
 
   App.Scenes = App.Scenes || {};
-  App.Scenes.battle = { enter, leave, update, render, drawWorld, onDrag, onBattleClick };
+  function isCombatActive() {
+    return !!battle && battle.status === 'fighting' && !battle.paused && !App.Guide.isTeachingBattle(battle);
+  }
+
+  App.Scenes.battle = { enter, leave, update, render, drawWorld, onDrag, onBattleClick, isCombatActive };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

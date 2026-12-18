@@ -16,7 +16,7 @@
 
   // 场景 → 对应的功能开启项（后台「功能开启」配置）；未达到等级时不进入并提示
   const SCENE_FEATURE = { arena: 'arena', shop: 'shop', ingotShop: 'ingotShop', wheel: 'wheel', camp: 'camp', forge: 'forge', market: 'market', hire: 'hire', tower: 'tower',
-    duel: 'duel', challenge: 'challenge', demon: 'demon', rank: 'rank', guild: 'guild', worldBoss: 'worldBoss', bond: 'bondCodex', bazhen: 'bazhen', cityWar: 'cityWar' };
+    duel: 'duel', teamRaid: 'teamRaid', challenge: 'challenge', demon: 'demon', rank: 'rank', guild: 'guild', worldBoss: 'worldBoss', bond: 'bondCodex', bazhen: 'bazhen', cityWar: 'cityWar' };
 
   function goScene(name, params) {
     if (currentScene === 'wheel' && name !== 'wheel' && App.Scenes.wheel && App.Scenes.wheel.isSpinning && App.Scenes.wheel.isSpinning()) {
@@ -270,6 +270,7 @@
     if (App.Compliance && !App.Compliance.hasAgreed()) return;
     connecting = true;
     const splashStart = Date.now();
+    if (App.Assets && App.Assets.primeBootVisuals) App.Assets.primeBootVisuals();
     const inviter = App.Platform.getLaunchQuery().inviter;
     if (inviter && /^\d{6,12}$/.test(String(inviter))) App.Platform.saveStorage(KEY_INVITER, String(inviter));
     App.API.boot().then((ok) => {
@@ -289,14 +290,63 @@
     });
   }
 
-  // 首页连接服务器 & 九州资源卷轴加载动画页（告别单调小圆圈，呈现水墨重峦 + 四象星盘大阵！）
+  // 本地首屏国风原画（无需网络与隐私授权即可首帧加载，零等待呈现青龙朱雀九州烽火意境）
+  const loginBgState = { started: false, img: null, loaded: false };
+  function getLoginBgImage() {
+    if (!loginBgState.started) {
+      loginBgState.started = true;
+      try {
+        if (App.Platform && typeof App.Platform.createImage === 'function') {
+          const img = App.Platform.createImage();
+          if (img) {
+            img.onload = () => {
+              loginBgState.img = img;
+              loginBgState.loaded = true;
+              markDirty(400);
+            };
+            img.src = 'assets/login_bg.jpg';
+          }
+        }
+      } catch (e) {}
+    }
+    return loginBgState.loaded ? loginBgState.img : null;
+  }
+
+  let loginLayers = null;
+
+  function getLoginLayers(bg, map, wechat, titleY) {
+    const p = App.Platform;
+    if (!p.getCanvas || !p.getViewport || !p.createOffscreen) return null;
+    const canvas = p.getCanvas();
+    if (!canvas || !canvas.width || !canvas.height) return null;
+    const vp = p.getViewport();
+    const key = [canvas.width, canvas.height, vp.left, vp.top, vp.width, vp.height, wechat].join('|');
+    if (loginLayers && loginLayers.key === key && loginLayers.bg === bg && loginLayers.map === map) return loginLayers;
+    loginLayers = { key, bg, map };
+    try {
+      const sx = canvas.width / vp.width, sy = canvas.height / vp.height;
+      const back = p.createOffscreen(canvas.width, canvas.height);
+      const title = p.createOffscreen(Math.ceil(440 * sx), Math.ceil(440 * sy));
+      const b = back && back.getContext('2d'), h = title && title.getContext('2d');
+      if (!b || !h) return loginLayers;
+      b.setTransform(sx, 0, 0, sy, -vp.left * sx, -vp.top * sy);
+      App.Scenes.loading.drawBackground(b, p.LOGICAL_W, p.LOGICAL_H, bg, map);
+      const x = p.LOGICAL_W / 2 - 220, y = titleY + 6 - 220;
+      h.setTransform(sx, 0, 0, sy, -x * sx, -y * sy);
+      App.Scenes.loading.drawTitle(h, p.LOGICAL_W, titleY);
+      Object.assign(loginLayers, { back, title, vp, x, y, w: title.width / sx, h: title.height / sy });
+    } catch (e) {
+      // 部分基础库不支持离屏 2D，保留原绘制路径。
+    }
+    return loginLayers;
+  }
+
+  // 首页连接服务器 & 九州资源卷轴加载动画页（国风青龙朱雀原画 + 烽火流萤 + 鎏金匾额）
   App.Scenes = App.Scenes || {};
   App.Scenes.loading = {
-    render(ctx, time) {
-      const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
-      const t = time || 0;
-
-      // 1. 玄金苍墨天幕渐变
+    leave() { loginLayers = null; },
+    drawBackground(ctx, W, H, loginBg, mapBg) {
+      // 1. 玄金苍墨天幕渐变兜底
       const skyG = ctx.createLinearGradient(0, 0, 0, H);
       skyG.addColorStop(0, '#120904');
       skyG.addColorStop(0.55, '#241208');
@@ -304,78 +354,163 @@
       ctx.fillStyle = skyG;
       App.Platform.fillScreen(ctx);
 
-      const mapBg = (App.Assets && App.Assets.get) ? App.Assets.get('bg_map') : null;
-      if (mapBg) {
+      if (loginBg) {
+        if (App.Platform && typeof App.Platform.drawCoverImage === 'function') {
+          App.Platform.drawCoverImage(ctx, loginBg);
+        } else {
+          ctx.drawImage(loginBg, 0, 0, W, H);
+        }
+      } else if (mapBg) {
         ctx.save();
-        ctx.globalAlpha = 0.18;
+        ctx.globalAlpha = 0.22;
         ctx.drawImage(mapBg, 0, 0, W, H);
         ctx.restore();
       }
 
       ctx.save();
-      const glow = ctx.createRadialGradient(W / 2, H / 2 - 22, 16, W / 2, H / 2 - 22, 360);
-      glow.addColorStop(0, 'rgba(217, 119, 6, 0.32)');
-      glow.addColorStop(0.6, 'rgba(120, 53, 15, 0.12)');
-      glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = glow;
-      App.Platform.fillScreen(ctx);
+      if (loginBg) {
+        // 中央柔暗聚光与底部压暗遮罩：保留左右青龙朱雀通透色彩，同时让中央标题、登录按钮与底部忠告极其清晰
+        const centerScrim = ctx.createRadialGradient(W / 2, H * 0.44, 30, W / 2, H * 0.44, 340);
+        centerScrim.addColorStop(0, 'rgba(14, 7, 3, 0.46)');
+        centerScrim.addColorStop(0.62, 'rgba(14, 7, 3, 0.20)');
+        centerScrim.addColorStop(1, 'rgba(10, 5, 2, 0.04)');
+        ctx.fillStyle = centerScrim;
+        App.Platform.fillScreen(ctx);
 
-      // 2. 远黛水墨群山剪影（纯矢量即时绘制，首帧零等待即具古风画卷意境）
-      const drawRidge = (baseY, amp, freq, phase, col) => {
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.moveTo(0, H);
-        for (let x = 0; x <= W; x += 24) {
-          const y = baseY - Math.sin(x * freq + phase) * amp - Math.cos(x * freq * 2.1 - phase) * (amp * 0.42);
-          ctx.lineTo(x, y);
-        }
-        ctx.lineTo(W, H);
-        ctx.closePath();
-        ctx.fill();
-      };
-      drawRidge(438, 38, 0.0065, 0.8, 'rgba(46, 24, 12, 0.55)');
-      drawRidge(472, 26, 0.0085, 2.3, 'rgba(22, 11, 5, 0.82)');
+        const bottomScrim = ctx.createLinearGradient(0, H * 0.56, 0, H);
+        bottomScrim.addColorStop(0, 'rgba(12, 6, 3, 0)');
+        bottomScrim.addColorStop(0.58, 'rgba(12, 6, 3, 0.48)');
+        bottomScrim.addColorStop(1, 'rgba(10, 5, 2, 0.78)');
+        ctx.fillStyle = bottomScrim;
+        App.Platform.fillScreen(ctx);
+      } else {
+        const glow = ctx.createRadialGradient(W / 2, H / 2 - 22, 16, W / 2, H / 2 - 22, 360);
+        glow.addColorStop(0, 'rgba(217, 119, 6, 0.32)');
+        glow.addColorStop(0.6, 'rgba(120, 53, 15, 0.12)');
+        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = glow;
+        App.Platform.fillScreen(ctx);
 
-      // 飘升孔明灯/金辉流萤粒子
-      for (let i = 0; i < 20; i++) {
-        const px = ((i * 103 + Math.sin(t * 1.1 + i) * 24) % W + W) % W;
-        const py = H - (((t * (36 + (i % 4) * 12) + i * 71) % (H + 30)));
-        const a = Math.max(0, Math.min(0.7, Math.sin((py / H) * Math.PI) * 0.7));
-        ctx.fillStyle = i % 2 === 0 ? `rgba(254, 240, 138, ${a})` : `rgba(245, 158, 11, ${a})`;
+        // 无背景图时的远黛水墨群山剪影兜底
+        const drawRidge = (baseY, amp, freq, phase, col) => {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(0, H);
+          for (let x = 0; x <= W; x += 24) {
+            const y = baseY - Math.sin(x * freq + phase) * amp - Math.cos(x * freq * 2.1 - phase) * (amp * 0.42);
+            ctx.lineTo(x, y);
+          }
+          ctx.lineTo(W, H);
+          ctx.closePath();
+          ctx.fill();
+        };
+        drawRidge(438, 38, 0.0065, 0.8, 'rgba(46, 24, 12, 0.55)');
+        drawRidge(472, 26, 0.0085, 2.3, 'rgba(22, 11, 5, 0.82)');
+      }
+
+      ctx.restore();
+    },
+    drawParticles(ctx, W, H, t) {
+      // 2. 飘升烽火金辉流萤粒子（轻量 12 颗，兼顾氛围与低 CPU 开销）
+      for (let i = 0; i < 12; i++) {
+        const px = ((i * 157 + Math.sin(t * 0.9 + i * 1.3) * 28) % W + W) % W;
+        const py = H - (((t * (28 + (i % 4) * 10) + i * 97) % (H + 30)));
+        const a = Math.max(0, Math.min(0.75, Math.sin((py / H) * Math.PI) * 0.72));
+        const r = 1.2 + (i % 3) * 0.75;
+        ctx.fillStyle = i % 3 === 0 ? `rgba(255, 245, 190, ${a})` : (i % 3 === 1 ? `rgba(251, 191, 36, ${a})` : `rgba(249, 115, 22, ${a * 0.85})`);
         ctx.beginPath();
-        ctx.arc(px, py, 1.5 + (i % 3) * 0.8, 0, Math.PI * 2);
+        ctx.arc(px, py, r, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 外层古典双金边框与四角回纹护角
-      App.UI.roundRect(ctx, 18, 16, W - 36, H - 32, 14);
-      ctx.strokeStyle = 'rgba(212, 163, 75, 0.52)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      App.UI.roundRect(ctx, 24, 22, W - 48, H - 44, 10);
-      ctx.strokeStyle = 'rgba(212, 163, 75, 0.20)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
+    },
+    drawTitle(ctx, W, titleY) {
+      // 3. 顶部恢弘鎏金主标题牌（零高斯模糊立体描边金字 + 丹金副标缎带）
+      const subY = titleY + 62;
 
-      // 3. 顶部恢弘主标题牌
+      // 标题背后柔和暖金晕光（使用完整圆形绘制避免任何矩形边界裁切）
+      const titleHalo = ctx.createRadialGradient(W / 2, titleY + 6, 12, W / 2, titleY + 6, 215);
+      titleHalo.addColorStop(0, 'rgba(245, 158, 11, 0.30)');
+      titleHalo.addColorStop(0.55, 'rgba(180, 83, 9, 0.12)');
+      titleHalo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = titleHalo;
+      ctx.beginPath();
+      ctx.arc(W / 2, titleY + 6, 215, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 主标题「群英志」鎏金书法立体字（用双层位移描边替代 shadowBlur，避免每帧软件高斯模糊消耗 CPU）
+      ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-      ctx.shadowBlur = 10;
-      ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 42px "STKaiti", "KaiTi", "PingFang SC", serif';
-      ctx.fillText('群英志', W / 2, 86);
-      ctx.shadowBlur = 0;
+      ctx.font = 'bold 74px "STKaiti", "KaiTi", "Songti SC", "PingFang SC", serif';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.48)';
+      ctx.strokeText('群英志', W / 2, titleY + 4);
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#240f05';
+      ctx.strokeText('群英志', W / 2, titleY);
 
-      ctx.fillStyle = '#d6b88a';
-      ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
-      ctx.fillText('——  九 州 烽 火 · 四 象 圣 兽 助 阵  ——', W / 2, 122);
+      const titleG = ctx.createLinearGradient(0, titleY - 38, 0, titleY + 34);
+      titleG.addColorStop(0, '#fffbeb');
+      titleG.addColorStop(0.32, '#fde047');
+      titleG.addColorStop(0.72, '#d97706');
+      titleG.addColorStop(1, '#92400e');
+      ctx.fillStyle = titleG;
+      ctx.fillText('群英志', W / 2, titleY);
+
+      // 副标题渐变玄金缎带
+      const ribW = 420, ribH = 34;
+      const ribG = ctx.createLinearGradient(W / 2 - ribW / 2, 0, W / 2 + ribW / 2, 0);
+      ribG.addColorStop(0, 'rgba(20, 9, 4, 0)');
+      ribG.addColorStop(0.18, 'rgba(24, 11, 5, 0.72)');
+      ribG.addColorStop(0.5, 'rgba(34, 15, 6, 0.86)');
+      ribG.addColorStop(0.82, 'rgba(24, 11, 5, 0.72)');
+      ribG.addColorStop(1, 'rgba(20, 9, 4, 0)');
+      ctx.fillStyle = ribG;
+      ctx.fillRect(W / 2 - ribW / 2, subY - ribH / 2, ribW, ribH);
+
+      const lineG = ctx.createLinearGradient(W / 2 - ribW / 2, 0, W / 2 + ribW / 2, 0);
+      lineG.addColorStop(0, 'rgba(217, 163, 75, 0)');
+      lineG.addColorStop(0.22, 'rgba(245, 198, 108, 0.58)');
+      lineG.addColorStop(0.5, 'rgba(254, 240, 138, 0.82)');
+      lineG.addColorStop(0.78, 'rgba(245, 198, 108, 0.58)');
+      lineG.addColorStop(1, 'rgba(217, 163, 75, 0)');
+      ctx.fillStyle = lineG;
+      ctx.fillRect(W / 2 - ribW / 2, subY - ribH / 2, ribW, 1.2);
+      ctx.fillRect(W / 2 - ribW / 2, subY + ribH / 2 - 1.2, ribW, 1.2);
+
+      ctx.fillStyle = '#fae8c3';
+      ctx.font = 'bold 16.5px "PingFang SC", sans-serif';
+      ctx.fillText('◆  九 州 烽 火 · 四 象 圣 兽 助 阵  ◆', W / 2, subY + 0.5);
+      ctx.restore();
+    },
+    render(ctx, time) {
+      const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
+      const t = time || 0;
+      const notAgreed = App.Compliance && !App.Compliance.hasAgreed();
+      const checking = notAgreed && App.Compliance.isChecking();
+      const isWechatLogin = !!(notAgreed && App.Platform.isWechat);
+      const loginBg = getLoginBgImage();
+      const mapBg = (!notAgreed && !loginBg && App.Assets && App.Assets.get) ? App.Assets.get('bg_map') : null;
+      const titleY = isWechatLogin ? 106 : 84;
+      const layers = getLoginLayers(loginBg, mapBg, isWechatLogin, titleY);
+      ctx.save();
+      if (layers && layers.back) {
+        const vp = layers.vp;
+        ctx.drawImage(layers.back, vp.left, vp.top, vp.width, vp.height);
+      } else this.drawBackground(ctx, W, H, loginBg, mapBg);
+      this.drawParticles(ctx, W, H, t);
+      if (layers && layers.title) ctx.drawImage(layers.title, layers.x, layers.y, layers.w, layers.h);
+      else this.drawTitle(ctx, W, titleY);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
 
       const err = App.API.getLoginError();
-      const notAgreed = App.Compliance && !App.Compliance.hasAgreed();
-      if (connecting || (!err && !notAgreed)) {
+      if (!notAgreed && (connecting || !err)) {
         // 4. 中央【四象圣兽原画星盘大阵】（青龙·朱雀·白虎·玄武圆形神兽原画环绕流转！）
-        const cx = W / 2, cy = 246;
+        const cx = W / 2, cy = 292;
         const orbitR = 80;
         const rot1 = (t * 0.95) % (Math.PI * 2);
         const rot2 = (-t * 1.65) % (Math.PI * 2);
@@ -542,10 +677,10 @@
 
         ctx.fillStyle = '#fde68a';
         ctx.font = 'bold 13.5px "PingFang SC", sans-serif';
-        ctx.fillText(`${stepMsg}${dots}  ${pct}%`, W / 2, 378);
+        ctx.fillText(`${stepMsg}${dots}  ${pct}%`, W / 2, 434);
 
         const barW = 420, barH = 13;
-        const barX = (W - barW) / 2, barY = 395;
+        const barX = (W - barW) / 2, barY = 454;
         App.UI.roundRect(ctx, barX, barY, barW, barH, 6.5);
         ctx.fillStyle = 'rgba(38, 19, 9, 0.92)';
         ctx.fill();
@@ -562,9 +697,44 @@
         ctx.fillStyle = pGrad;
         ctx.fill();
       } else if (notAgreed) {
-        ctx.fillStyle = '#fde68a';
-        ctx.font = 'bold 15px "PingFang SC", sans-serif';
-        ctx.fillText('请先阅读并同意《用户服务协议》与《隐私保护指引》后进入九州', W / 2, H / 2 - 22);
+        if (App.Platform.isWechat) {
+          if (checking) {
+            ctx.save();
+            const pw = 290, ph = 44;
+            App.UI.roundRect(ctx, W / 2 - pw / 2, H / 2 - 22, pw, ph, 22);
+            ctx.fillStyle = 'rgba(18, 9, 4, 0.72)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(245, 198, 108, 0.45)';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            ctx.fillStyle = '#fde68a';
+            ctx.font = 'bold 15px "PingFang SC", sans-serif';
+            ctx.fillText('正在确认微信隐私授权…', W / 2, H / 2);
+            ctx.restore();
+          } else {
+            const message = App.Compliance.getAuthorizationError();
+            if (message) {
+              ctx.save();
+              ctx.font = 'bold 13px "PingFang SC", sans-serif';
+              const mw = Math.min(460, Math.max(220, ctx.measureText(message).width + 36));
+              const my = 342;
+              App.UI.roundRect(ctx, W / 2 - mw / 2, my - 15, mw, 30, 15);
+              ctx.fillStyle = 'rgba(69, 14, 14, 0.78)';
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(252, 165, 165, 0.55)';
+              ctx.lineWidth = 1;
+              ctx.stroke();
+              ctx.fillStyle = '#fef08a';
+              ctx.fillText(message, W / 2, my + 0.5, mw - 20);
+              ctx.restore();
+            }
+            App.Compliance.drawWechatLogin(ctx, t);
+          }
+        } else {
+          ctx.fillStyle = '#fde68a';
+          ctx.font = 'bold 15px "PingFang SC", sans-serif';
+          ctx.fillText('请阅读《用户服务协议》和《隐私保护指引》，同意后进入游戏', W / 2, H / 2 - 22);
+        }
       } else {
         ctx.fillStyle = '#fca5a5';
         ctx.font = 'bold 15px "PingFang SC", sans-serif';
@@ -572,20 +742,10 @@
       }
       ctx.restore();
 
-      // 底部完整 48 字《健康游戏忠告》+ 协议快捷查阅链接
-      if (App.Compliance && App.Compliance.drawHealthAdvice) {
-        App.Compliance.drawHealthAdvice(ctx, W / 2, 444, { boxW: 590, showLinks: true });
-      }
-
-      if (notAgreed && App.Compliance && !App.Compliance.isOpen()) {
-        App.UI.drawButton(ctx, W / 2 - 116, H / 2 + 8, 232, 44, '阅读协议并进入游戏', {
+      if (notAgreed && !App.Platform.isWechat && !App.Compliance.isOpen()) {
+        App.UI.drawButton(ctx, W / 2 - 116, H / 2 + 8, 232, 44, '重新阅读协议', {
           r: 10, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 15,
         }, () => App.Compliance.openGate());
-        if (App.Platform.isWechat) {
-          App.UI.drawButton(ctx, W / 2 - 68, H / 2 + 60, 136, 32, '退出小游戏', {
-            r: 8, bg: '#57534e', border: '#cbd5e1', fontSize: 12,
-          }, () => App.Platform.exitMiniProgram());
-        }
       } else if (!connecting && err && !notAgreed) {
         App.UI.drawButton(ctx, W / 2 - 84, H / 2 + 12, 168, 44, '重新连接九州', {
           r: 10, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 15,
@@ -848,40 +1008,41 @@
 
   function start() {
     App.Platform.initCanvas();
-    if (App.Assets && App.Assets.primeBootVisuals) App.Assets.primeBootVisuals();
     // 存档在服务端：确认隐私保护指引授权后再发起微信登录与服务器同步
     currentScene = 'loading';
     if (App.Compliance && App.Compliance.init) {
       App.Compliance.init(() => connect());
-    } else {
+    } else if (!App.Platform.isWechat) {
       connect();
     }
 
     let lastX = 0;
     let lastY = 0;
     let movedDist = 0;
-    let pointerDown = false;
+    let dragUntil = 0;
 
     App.Platform.bindPointerEvents({
       onDown: (x, y) => {
         lastX = x;
         lastY = y;
         movedDist = 0;
-        pointerDown = true;
-        markDirty(400);
+        markDirty(80);
       },
       onMove: (x, y) => {
-        markDirty(300);
         if (App.Platform.adOverlay.active) return;
         const dx = x - lastX;
         const dy = y - lastY;
         lastX = x;
         lastY = y;
         movedDist += Math.hypot(dx, dy);
+        if (movedDist > 6) {
+          dragUntil = Date.now() + 100;
+          markDirty(100);
+        }
         if (movedDist > 6 && App.Compliance && App.Compliance.isOpen()) {
           App.Compliance.onDrag(dx, dy);
         } else if (movedDist > 6) {
-          const isBattleLike = currentScene === 'battle' || currentScene === 'duel';
+          const isBattleLike = currentScene === 'battle' || currentScene === 'duel' || currentScene === 'teamRaid';
           if (!isBattleLike || y < 380) {
             const sc = App.Scenes[currentScene];
             if (sc && sc.onDrag) sc.onDrag(dx, dy, x, y);
@@ -889,7 +1050,8 @@
         }
       },
       onWheel: (deltaY) => {
-        markDirty(300);
+        dragUntil = Date.now() + 100;
+        markDirty(100);
         if (App.Platform.adOverlay.active) return;
         if (App.Compliance && App.Compliance.isOpen()) {
           App.Compliance.onDrag(0, -deltaY * 0.6);
@@ -899,8 +1061,8 @@
         if (sc && sc.onDrag) sc.onDrag(0, -deltaY * 0.6);
       },
       onUp: (x, y) => {
-        pointerDown = false;
-        markDirty(450);
+        dragUntil = 0;
+        markDirty(120);
         if (App.Audio) App.Audio.unlock();
         if (App.Platform.adOverlay.active) return;
         if (movedDist < 10) {
@@ -913,19 +1075,37 @@
     });
 
     function needsFullFps(now) {
-      if (pointerDown || now < dirtyUntil) return true;
-      if (currentScene === 'battle' || currentScene === 'duel' || currentScene === 'battleLoading' || currentScene === 'loading') return true;
-      if (App.Platform.adOverlay.active || (App.Platform.inputOverlay && App.Platform.inputOverlay.active)) return true;
-      if (App.UI.hasActiveOverlay && App.UI.hasActiveOverlay()) return true;
+      if (now < dirtyUntil || currentScene === 'battleLoading') return true;
+      if (currentScene === 'loading' && (!App.Compliance || App.Compliance.hasAgreed() || App.Compliance.isChecking())) return true;
+      if (App.Platform.adOverlay.active || (App.UI.hasAnimatedOverlay && App.UI.hasAnimatedOverlay())) return true;
       if (currentScene === 'wheel' && App.Scenes.wheel && App.Scenes.wheel.isSpinning && App.Scenes.wheel.isSpinning()) return true;
       if (currentScene === 'roster' && App.Scenes.roster && App.Scenes.roster.hasActiveVfx && App.Scenes.roster.hasActiveVfx()) return true;
       return false;
+    }
+
+    let renderedScene = null;
+    let wasAnimating = false;
+    let combatFps = 60;
+    let sampleFrames = 0, sampleCost = 0, sampleInterval = 0;
+
+    function sampleCombatCost(cost, interval) {
+      // 同时考虑脚本耗时和实际帧间隔，避免异步合成造成的掉帧被忽略。
+      sampleCost += Math.min(50, cost);
+      sampleInterval += interval;
+      if (++sampleFrames < (combatFps === 60 ? 30 : 90)) return;
+      const average = sampleCost / sampleFrames;
+      const gap = sampleInterval / sampleFrames;
+      if (combatFps === 60 && (average > 13 || gap > 27)) combatFps = 30;
+      else if (combatFps === 30 && average < 8 && gap < 36) combatFps = 60;
+      sampleFrames = sampleCost = sampleInterval = 0;
     }
 
     lastTime = Date.now();
     const loop = () => {
       try {
         if (App.Platform.isHidden && App.Platform.isHidden()) {
+          renderedScene = null;
+          dragUntil = 0;
           lastTime = Date.now();
           setTimeout(loop, 250);
           return;
@@ -939,13 +1119,19 @@
         App.UI.updateToasts(dt);
         if (App.Audio) App.Audio.update();
 
-        const sc = App.Scenes[currentScene];
+        let sc = App.Scenes[currentScene];
         if (sc && sc.update) sc.update(dt);
+        // update 可能在过场结束时切换场景。
+        sc = App.Scenes[currentScene];
+        const combat = !!(sc && sc.isCombatActive && sc.isCombatActive());
+        if (App.Platform.setPreferredFps) {
+          App.Platform.setPreferredFps(combat ? combatFps : (now < dragUntil ? 60 : 30));
+        }
 
-        const fullFps = needsFullFps(now);
-        const minRenderGap = fullFps ? 0 : (AMBIENT_SCENES[currentScene] ? 48 : 240);
-        if (now - lastRenderAt >= minRenderGap) {
-          lastRenderAt = now;
+        const animating = combat || needsFullFps(now);
+        const minRenderGap = currentScene === 'loading' ? 66 : (AMBIENT_SCENES[currentScene] || (sc && sc.isCombatActive) ? 160 : 350);
+        // Canvas 2D 保留上一帧像素和点击区域。动画结束时补画一次，清除已消失的浮层。
+        if (animating || wasAnimating || renderedScene !== sc || now - lastRenderAt >= minRenderGap) {
           const ctx = App.Platform.getCtx();
           App.Platform.beginFrame();
           try {
@@ -953,6 +1139,7 @@
             if (sc && sc.render) sc.render(ctx, elapsed);
             if (App.UI.drawExchangeModal) App.UI.drawExchangeModal(ctx);
             if (App.UI.drawRewardModal) App.UI.drawRewardModal(ctx, elapsed);
+            if (currentScene !== 'teamRaid') drawDuelInviteOverlay(ctx);
             if (App.Compliance && App.Compliance.renderOverlay) App.Compliance.renderOverlay(ctx);
             if (currentScene !== 'battleLoading' && App.UI.drawLoadingOverlay) App.UI.drawLoadingOverlay(ctx);
             App.UI.drawToasts(ctx);
@@ -961,6 +1148,11 @@
           } finally {
             App.Platform.endFrame();
           }
+          lastRenderAt = now;
+          renderedScene = sc;
+          wasAnimating = animating;
+          if (combat) sampleCombatCost(Date.now() - now, dt * 1000);
+          else sampleFrames = sampleCost = sampleInterval = 0;
         }
       } catch (err) {
         if (typeof console !== 'undefined' && console.error) console.error('[MainLoop]', err);
@@ -978,6 +1170,58 @@
       App.Platform.requestFrame(loop);
     };
     App.Platform.requestFrame(loop);
+  }
+
+  function drawDuelInviteOverlay(ctx) {
+    const inv = App.API && App.API.getPendingDuelInvite ? App.API.getPendingDuelInvite() : null;
+    if (!inv || currentScene === 'battle') return;
+    const leftSec = Math.max(1, Math.ceil((inv.expiresAt - Date.now()) / 1000));
+    const W = App.Platform.LOGICAL_W || 960;
+    const bw = 420, bh = 112;
+    const bx = Math.round((W - bw) / 2), by = 64;
+    const UI = App.UI;
+    ctx.save();
+    UI.roundRect(ctx, bx, by, bw, bh, 12);
+    const g = ctx.createLinearGradient(bx, by, bx, by + bh);
+    g.addColorStop(0, '#3a160c');
+    g.addColorStop(1, '#1e0b06');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 14px "PingFang SC", serif';
+    ctx.fillText(`⚔ 好友战书 · 群雄逐鹿（${leftSec}s）`, bx + 16, by + 24);
+
+    ctx.fillStyle = '#f5e6c8';
+    ctx.font = '12.5px "PingFang SC", sans-serif';
+    ctx.fillText(`【${inv.fromName}】(${inv.fromTier}) 邀你实时切磋（不计排位分）`, bx + 16, by + 48, bw - 32);
+    ctx.restore();
+
+    UI.drawButton(ctx, bx + 16, by + 68, 178, 32, '婉拒', {
+      r: 8, grad: ['#57534e', '#292524'], border: '#a8a29e', fontSize: 12.5,
+    }, () => {
+      App.API.respondDuelInvite(inv.inviteId, false).then((r) => {
+        if (r && r.msg) UI.showToast(r.msg, '#fbbf24');
+      });
+    });
+
+    UI.drawButton(ctx, bx + bw - 194, by + 68, 178, 32, '⚔ 立即应战', {
+      r: 8, grad: ['#c2410c', '#7c2d12'], border: '#fde047', fontSize: 13,
+    }, () => {
+      App.API.respondDuelInvite(inv.inviteId, true).then((r) => {
+        if (!r || !r.ok) {
+          UI.showToast((r && r.msg) || '应战失败', '#f87171');
+          return;
+        }
+        UI.showToast(r.msg || '已应战，正在进入战场…', '#4ade80');
+        if (currentScene !== 'duel') goScene('duel');
+      });
+    });
   }
 
   App.Main = { start, goScene, startBattle, markDirty, getScene: () => currentScene };

@@ -58,31 +58,31 @@
 
     const allDemons = Object.keys(C.DEMONS).map((k) => Object.assign({ id: k }, C.DEMONS[k])).sort((a, b) => (a.order || 0) - (b.order || 0));
 
-    // ================= 左侧竖排阵营筛选栏 =================
-    const sideX = PX, sideW = 138, panelY = 58, panelH = 474;
+    // ================= 左侧竖排阵营筛选栏（加宽大按钮，手机端易点） =================
+    const sideX = PX, sideW = 160, panelY = 58, panelH = 474;
     App.UI.drawPanel(ctx, sideX, panelY, sideW, panelH, { r: 12, bg: '#26100a', border: '#d97706', lineWidth: 1.8 });
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 13.5px "PingFang SC", serif';
-    ctx.fillText('魔将讨伐榜', sideX + sideW / 2, panelY + 24);
+    ctx.font = 'bold 14.5px "PingFang SC", serif';
+    ctx.fillText('魔将讨伐榜', sideX + sideW / 2, panelY + 25);
     ctx.fillStyle = '#fde68a';
-    ctx.font = '9.5px "PingFang SC", sans-serif';
-    ctx.fillText('斩魔集信物招名将', sideX + sideW / 2, panelY + 41);
+    ctx.font = '10px "PingFang SC", sans-serif';
+    ctx.fillText('斩魔集信物招名将', sideX + sideW / 2, panelY + 45, sideW - 12);
     ctx.restore();
 
     FACTION_TABS.forEach((t, idx) => {
-      const by = panelY + 54 + idx * 46;
+      const by = panelY + 60 + idx * 66;
       const active = factionFilter === t.id;
       const subset = t.id === 'all' ? allDemons : allDemons.filter((d) => (C.GENERALS[d.generalId] || {}).faction === t.id);
       const hasRedeem = subset.some((d) => ((st.demonTokens || {})[d.id] || 0) >= (d.tokensNeeded || 20));
       const label = t.id === 'all' ? `全部 (${allDemons.length})` : `${t.label} (${subset.length})`;
-      App.UI.drawButton(ctx, sideX + 8, by, sideW - 16, 38, label, {
-        r: 8,
+      App.UI.drawButton(ctx, sideX + 8, by, sideW - 16, 56, label, {
+        r: 9,
         grad: active ? ['#b45309', '#78350f'] : ['#1c0a06', '#140704'],
-        border: active ? '#fde047' : 'rgba(217, 119, 6, 0.42)',
+        border: active ? '#fde047' : 'rgba(217, 119, 6, 0.48)',
         color: active ? '#fef08a' : '#fed7aa',
-        fontSize: 11.5,
+        fontSize: 13.5,
       }, () => {
         if (factionFilter !== t.id) {
           factionFilter = t.id;
@@ -92,7 +92,7 @@
       if (active) {
         ctx.save();
         ctx.fillStyle = '#fef08a';
-        App.UI.roundRect(ctx, sideX + 11, by + 9, 3.5, 20, 2);
+        App.UI.roundRect(ctx, sideX + 12, by + 13, 4, 30, 2);
         ctx.fill();
         ctx.restore();
       }
@@ -100,9 +100,9 @@
         ctx.save();
         ctx.fillStyle = '#ef4444';
         ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.arc(sideX + sideW - 12, by + 6, 4.2, 0, Math.PI * 2);
+        ctx.arc(sideX + sideW - 12, by + 7, 5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.restore();

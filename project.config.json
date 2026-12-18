@@ -5,11 +5,11 @@
     "es6": true,
     "enhance": true,
     "postcss": false,
-    "minified": false,
+    "minified": true,
     "newFeature": true,
     "compileWorklet": false,
     "uglifyFileName": false,
-    "uploadWithSourceMap": true,
+    "uploadWithSourceMap": false,
     "packNpmManually": false,
     "packNpmRelationList": [],
     "minifyWXSS": true,
@@ -35,7 +35,19 @@
   "packOptions": {
     "ignore": [
       {
+        "value": "music",
+        "type": "folder"
+      },
+      {
         "value": "server",
+        "type": "folder"
+      },
+      {
+        "value": "tests",
+        "type": "folder"
+      },
+      {
+        "value": "src/sounds",
         "type": "folder"
       },
       {

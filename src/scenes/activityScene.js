@@ -3,7 +3,8 @@
 
   // 王者荣耀式左栏活动导航状态：'sign' | 'quest' | 'supply' | 'achieve' | 'wheel'
   let curTab = 'sign';
-  let achPage = 0;
+  let achScrollY = 0;
+  let achMaxScrollY = 0;
   let achCat = 'all';
 
   const ACH_CATS = [
@@ -15,10 +16,10 @@
     { id: 'rare', label: '神兽/神器' },
   ];
 
-  // 右侧活动主舞台坐标常量（外框 x=18..942, y=58..532；左栏 x=26..212；右舞台 x=220..934）
-  const STAGE_X = 220;
+  // 右侧活动主舞台动态坐标（随安全区宽屏占满全屏）
+  let STAGE_X = 220;
   const STAGE_Y = 66;
-  const STAGE_W = 714;
+  let STAGE_W = 714;
   const STAGE_H = 458;
 
   function hasSupplyQuota(st) {
@@ -30,8 +31,14 @@
     });
   }
 
+  function onDrag(dx, dy) {
+    if (curTab === 'achieve' && achMaxScrollY > 0) {
+      achScrollY = Math.max(0, Math.min(achMaxScrollY, achScrollY - dy));
+    }
+  }
+
   function enter(params) {
-    achPage = 0;
+    achScrollY = 0;
     const adsOn = !!(App.Config && App.Config.isAdEnabled && App.Config.isAdEnabled());
     if (params && params.tab) {
       curTab = (!adsOn && params.tab === 'supply') ? 'sign' : params.tab;
@@ -79,7 +86,7 @@
     ctx.fillStyle = 'rgba(251, 191, 36, 0.06)';
     for (let i = 0; i < 5; i++) {
       ctx.beginPath();
-      const sx = bx + 360 + i * 72;
+      const sx = bx + bw - 360 + i * 72;
       ctx.moveTo(sx, by);
       ctx.lineTo(sx + 42, by);
       ctx.lineTo(sx + 12, by + bh);
@@ -195,10 +202,10 @@
       ctx.fillText(`✦ 九州常驻军饷 · 当前处于轮回第 ${cyc.cycleDay} / 7 天`, hx + 20, hy + 34);
       ctx.fillStyle = '#fed7aa';
       ctx.font = '12px "PingFang SC", sans-serif';
-      ctx.fillText(`随主公等级 Lv.${st.lordLevel || 1} 动态提升铜钱将魂额度，第 7 日固定加赠元宝+3 与黄金宝箱！`, hx + 20, hy + 66, 440);
+      ctx.fillText(`随主公等级 Lv.${st.lordLevel || 1} 动态提升铜钱将魂额度，第 7 日固定加赠元宝+3 与黄金宝箱！`, hx + 20, hy + 66, hw - 260);
       ctx.restore();
 
-      App.UI.drawButton(ctx, hx + 486, hy + 26, 208, 46, cyc.canFree ? `签到领轮回第 ${cyc.cycleDay} 天` : '✓ 今日军饷已签到', {
+      App.UI.drawButton(ctx, hx + hw - 224, hy + 26, 208, 46, cyc.canFree ? `签到领轮回第 ${cyc.cycleDay} 天` : '✓ 今日军饷已签到', {
         r: 9,
         grad: cyc.canFree ? ['#16a34a', '#15803d'] : ['#44403c', '#292524'],
         border: cyc.canFree ? '#fef08a' : '#78716c',
@@ -206,25 +213,26 @@
         disabled: !cyc.canFree,
       }, () => App.State.claimSignDay(false));
 
+      const cycCardW = Math.floor((STAGE_W - 30) / 4);
       cyc.days.forEach((d, idx) => {
         const isRow2 = idx >= 4;
         const isDay7 = idx === 6;
         const gap = 10;
         let cx, cy, cw, ch;
         if (!isRow2) {
-          cw = Math.floor((STAGE_W - gap * 3) / 4);
+          cw = cycCardW;
           ch = 138;
           cx = STAGE_X + idx * (cw + gap);
           cy = 232;
         } else if (!isDay7) {
-          cw = 171;
+          cw = cycCardW;
           ch = 140;
           cx = STAGE_X + (idx - 4) * (cw + gap);
           cy = 380;
         } else {
-          cx = STAGE_X + 2 * (171 + gap);
+          cx = STAGE_X + 2 * (cycCardW + gap);
           cy = 380;
-          cw = STAGE_W - 2 * (171 + gap);
+          cw = STAGE_W - 2 * (cycCardW + gap);
           ch = 140;
         }
         const claimed = d.day < cyc.cycleDay || (d.day === cyc.cycleDay && !cyc.canFree);
@@ -314,10 +322,13 @@
     if (sList[4]) milestones[1] = Object.assign({}, sList[4], { day: '五日领', badge: sList[4].title || '神兵' });
     if (sList[6]) milestones[2] = Object.assign({}, sList[6], { day: '七日领', badge: sList[6].title || '卧龙' });
 
+    const msGap = 8;
+    const rightAreaW = 286;
+    const msW = Math.max(130, Math.floor((hw - rightAreaW - 20 - msGap * 2) / 3));
     milestones.forEach((ms, i) => {
-      const mx = hx + 12 + i * 138;
+      const mx = hx + 12 + i * (msW + msGap);
       const my = hy + 11;
-      App.UI.drawPanel(ctx, mx, my, 130, 76, {
+      App.UI.drawPanel(ctx, mx, my, msW, 76, {
         r: 9,
         bg: i === 2 ? '#4c1d0c' : '#231007',
         border: i === 2 ? '#fde047' : '#92400e',
@@ -328,33 +339,34 @@
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = i === 2 ? '#fde047' : '#fed7aa';
-      ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
+      ctx.font = 'bold 11px "PingFang SC", sans-serif';
       ctx.fillText(ms.day, mx + 66, my + 24);
       ctx.fillStyle = '#fffbeb';
-      ctx.font = 'bold 12px "PingFang SC", sans-serif';
-      ctx.fillText((ms.badge || '').slice(0, 4), mx + 66, my + 48, 58);
+      ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
+      ctx.fillText((ms.badge || '').slice(0, 5), mx + 66, my + 48, msW - 74);
       ctx.restore();
     });
 
     // 右侧签到进度与双行动按钮
     const signDays = Math.min(7, st.signDays || 0);
+    const rightCenterX = hx + hw - rightAreaW / 2;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fef08a';
     ctx.font = 'bold 13px "PingFang SC", sans-serif';
-    ctx.fillText(`当前累计登录进度：${signDays} / 7 天`, hx + 568, hy + 24);
+    ctx.fillText(`当前累计登录进度：${signDays} / 7 天`, rightCenterX, hy + 24);
     ctx.restore();
 
     if (signDays < 7) {
       const canFree = App.State.canFreeSignToday();
       const adsOn = !!(App.Config && App.Config.isAdEnabled && App.Config.isAdEnabled());
       if (adsOn) {
-        App.UI.drawButton(ctx, hx + 432, hy + 44, 130, 40, canFree ? `签到领第${signDays + 1}天` : '今日已签到', {
+        App.UI.drawButton(ctx, hx + hw - 282, hy + 44, 130, 40, canFree ? `签到领第${signDays + 1}天` : '今日已签到', {
           r: 8, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 12, disabled: !canFree,
         }, () => App.State.claimSignDay(false));
 
-        App.UI.drawAdButton(ctx, hx + 570, hy + 44, 132, 40, `提前领第${signDays + 1}天`, {
+        App.UI.drawAdButton(ctx, hx + hw - 144, hy + 44, 132, 40, `提前领第${signDays + 1}天`, {
           r: 8, fontSize: 11.5,
         }, () => {
           App.Platform.showRewardedAd('stamina', `观看激励视频，提前解锁第 ${signDays + 1} 天签到豪礼！`, () => {
@@ -362,7 +374,7 @@
           });
         });
       } else {
-        App.UI.drawButton(ctx, hx + 464, hy + 44, 208, 40, canFree ? `签到领第${signDays + 1}天` : '今日已签到', {
+        App.UI.drawButton(ctx, Math.round(rightCenterX - 104), hy + 44, 208, 40, canFree ? `签到领第${signDays + 1}天` : '今日已签到', {
           r: 8, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 13, disabled: !canFree,
         }, () => App.State.claimSignDay(false));
       }
@@ -372,31 +384,32 @@
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#86efac';
       ctx.font = 'bold 13px "PingFang SC", sans-serif';
-      ctx.fillText('✦ 七日庆典豪礼已全部收入麾下 ✦', hx + 568, hy + 64);
+      ctx.fillText('✦ 七日庆典豪礼已全部收入麾下 ✦', rightCenterX, hy + 64);
       ctx.restore();
     }
 
     // 下部七日签到卡片矩阵（第1~4天在第一排，第5、6天 + 超宽第7天卧龙金卡在第二排，y=232..522）
+    const signCardW = Math.floor((STAGE_W - 30) / 4);
     sList.slice(0, 7).forEach((rw, idx) => {
       const isRow2 = idx >= 4;
       const isDay7 = idx === 6;
       const gap = 10;
       let cx, cy, cw, ch;
       if (!isRow2) {
-        cw = Math.floor((STAGE_W - gap * 3) / 4); // 171
+        cw = signCardW;
         ch = 138;
         cx = STAGE_X + idx * (cw + gap);
         cy = 232;
       } else if (!isDay7) {
-        cw = 171;
+        cw = signCardW;
         ch = 140;
         cx = STAGE_X + (idx - 4) * (cw + gap);
         cy = 380;
       } else {
         // 第7天压轴横版大金卡（占满右侧两格宽度！）
-        cx = STAGE_X + 2 * (171 + gap);
+        cx = STAGE_X + 2 * (signCardW + gap);
         cy = 380;
-        cw = STAGE_W - 2 * (171 + gap); // 352
+        cw = STAGE_W - 2 * (signCardW + gap);
         ch = 140;
       }
 
@@ -505,9 +518,12 @@
     ctx.fillText('达成节点开启宝箱', STAGE_X + 16, 198);
     ctx.restore();
 
+    const boxAreaStart = STAGE_X + 154;
+    const boxGap = 8;
+    const boxCw = Math.floor((STAGE_X + STAGE_W - 10 - boxAreaStart - boxGap * 3) / 4);
     boxes.slice(0, 4).forEach((bx, idx) => {
-      const cw = 132;
-      const cx = STAGE_X + 154 + idx * 138;
+      const cw = boxCw;
+      const cx = boxAreaStart + idx * (cw + boxGap);
       const cy = 133;
       const ch = 78;
       const done = !!boxClaimed[bx.id];
@@ -522,39 +538,43 @@
       });
 
       if (bx.itemId) {
-        App.Sprites.drawEquipIcon(ctx, bx.itemId, cx + 6, cy + 18, 40, { radius: 6, lineWidth: 1.2, noAnim: true });
+        App.Sprites.drawEquipIcon(ctx, bx.itemId, cx + 8, cy + 17, 44, { radius: 6, lineWidth: 1.2, noAnim: true });
       } else {
-        App.UI.drawMiniIcon(ctx, 'res_gold', cx + 8, cy + 20, 36);
+        App.UI.drawMiniIcon(ctx, 'res_gold', cx + 10, cy + 19, 40);
       }
 
+      const txtX = cx + 58;
+      const txtW = cw - 66;
       ctx.save();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-      ctx.fillText(`${bx.needPoints}分·${(bx.title || '').slice(0, 3)}`, cx + 50, cy + 18);
+      ctx.font = 'bold 11px "PingFang SC", sans-serif';
+      ctx.fillText(`${bx.needPoints}分·${(bx.title || '').slice(0, 4)}`, txtX, cy + 18, txtW);
       ctx.fillStyle = '#fed7aa';
-      ctx.font = '9.5px "PingFang SC", sans-serif';
-      ctx.fillText(`钱+${rw.gold} 魂+${rw.soul}`, cx + 50, cy + 36, 76);
+      ctx.font = '10px "PingFang SC", sans-serif';
+      ctx.fillText(`钱+${rw.gold} 魂+${rw.soul}`, txtX, cy + 36, txtW);
       ctx.restore();
 
-      App.UI.drawButton(ctx, cx + 50, cy + 50, 74, 21, done ? '✓ 已开' : (ready ? '开启' : `差${Math.max(0, bx.needPoints - pts)}分`), {
+      App.UI.drawButton(ctx, txtX, cy + 50, txtW, 21, done ? '✓ 已开' : (ready ? '开启' : `差${Math.max(0, bx.needPoints - pts)}分`), {
         r: 5,
         grad: ready ? ['#16a34a', '#15803d'] : ['#451a03', '#291509'],
         border: ready ? '#fef08a' : '#78350f',
-        fontSize: 9.5,
+        fontSize: 10,
         disabled: !ready,
       }, () => App.State.claimQuestBox(bx.id));
     });
 
-    // 下部 2×4 战令任务矩阵（y=226..522）
+    // 下部 2×4 战令任务矩阵（y=226..522，自适应全宽不再挤压文字）
     const quests = (App.State.DAILY_QUEST_DEFS || []).slice(0, 8);
+    const questGap = 10;
+    const questW = Math.floor((STAGE_W - questGap) / 2);
     quests.forEach((q, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
-      const w = 352;
+      const w = questW;
       const h = 68;
-      const x = STAGE_X + col * (w + 10);
+      const x = STAGE_X + col * (w + questGap);
       const y = 226 + row * 75;
       const cur = Math.min(q.target || 1, qProg[q.id] || 0);
       const target = Math.max(1, q.target || 1);
@@ -570,35 +590,39 @@
       });
 
       if (q.itemId) {
-        App.Sprites.drawEquipIcon(ctx, q.itemId, x + 9, y + 12, 44, { radius: 7, lineWidth: 1.2, noAnim: true });
+        App.Sprites.drawEquipIcon(ctx, q.itemId, x + 10, y + 11, 46, { radius: 7, lineWidth: 1.2, noAnim: true });
       } else {
-        App.UI.drawMiniIcon(ctx, 'res_gold', x + 11, y + 14, 40);
+        App.UI.drawMiniIcon(ctx, 'res_gold', x + 12, y + 13, 42);
       }
 
+      const txtX = x + 64;
+      const btnW = 72;
+      const txtMaxW = w - 64 - btnW - 18;
       ctx.save();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fef3c7';
       ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
-      ctx.fillText(`${q.title}`, x + 60, y + 19, 148);
+      ctx.fillText(`${q.title}`, txtX, y + 18, txtMaxW);
 
       // 任务小进度条
-      App.UI.drawBar(ctx, x + 60, y + 32, 130, 7, cur / target, done ? '#22c55e' : '#f59e0b', '#140904');
+      const barW = Math.max(120, txtMaxW - 44);
+      App.UI.drawBar(ctx, txtX, y + 32, barW, 7, cur / target, done ? '#22c55e' : '#f59e0b', '#140904');
       ctx.fillStyle = '#fed7aa';
-      ctx.font = '10px "PingFang SC", sans-serif';
-      ctx.fillText(`${cur}/${target}`, x + 196, y + 35.5);
+      ctx.font = '10.5px "PingFang SC", sans-serif';
+      ctx.fillText(`${cur}/${target}`, txtX + barW + 8, y + 35.5);
 
       const itemBonus = q.itemId && App.Config.ITEMS[q.itemId] ? ` · ${App.Config.ITEMS[q.itemId].name.slice(0, 4)}` : '';
       ctx.fillStyle = '#fde047';
-      ctx.font = '10.5px "PingFang SC", sans-serif';
-      ctx.fillText(`钱+${rw.gold} · 魂+${rw.soul} · 活跃+${q.points || 25}${itemBonus}`, x + 60, y + 53, 206);
+      ctx.font = '11px "PingFang SC", sans-serif';
+      ctx.fillText(`钱+${rw.gold} · 魂+${rw.soul} · 活跃+${q.points || 25}${itemBonus}`, txtX, y + 53, txtMaxW);
       ctx.restore();
 
-      App.UI.drawButton(ctx, x + w - 78, y + 16, 68, 36, claimed ? '✓ 已领' : (done ? '领取' : '前往'), {
+      App.UI.drawButton(ctx, x + w - btnW - 10, y + 16, btnW, 36, claimed ? '✓ 已领' : (done ? '领取' : '前往'), {
         r: 7,
         grad: done && !claimed ? ['#16a34a', '#15803d'] : ['#78350f', '#451a03'],
         border: '#fef08a',
-        fontSize: 11.5,
+        fontSize: 12,
         disabled: claimed,
       }, () => {
         if (done) {
@@ -634,12 +658,14 @@
       }, () => App.State.claimWeeklyQuest('all'));
     }
 
+    const wGap = 10;
+    const weeklyW = Math.floor((STAGE_W - wGap) / 2);
     list.forEach((q, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
-      const w = 352;
+      const w = weeklyW;
       const h = 122;
-      const x = STAGE_X + col * (w + 10);
+      const x = STAGE_X + col * (w + wGap);
       const y = 130 + row * 130;
       const key = q.questKey || q.id;
       const cur = Math.min(q.target || 1, isCurWeek ? (wq[key] || 0) : 0);
@@ -655,38 +681,40 @@
         lineWidth: done && !claimed ? 2.0 : 1.3,
       });
 
-      drawRewardIcon(ctx, q.itemId ? { itemId: q.itemId, itemCount: q.itemCount || 1 } : { ingot: rw.ingot || 2 }, x + 12, y + 32, 56);
+      drawRewardIcon(ctx, q.itemId ? { itemId: q.itemId, itemCount: q.itemCount || 1 } : { ingot: rw.ingot || 2 }, x + 12, y + 32, 58);
 
+      const txtMaxW = w - 80 - 92;
       ctx.save();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 13.5px "PingFang SC", serif';
-      ctx.fillText(q.title || '周常军令', x + 78, y + 24, 186);
+      ctx.font = 'bold 14px "PingFang SC", serif';
+      ctx.fillText(q.title || '周常军令', x + 80, y + 24, txtMaxW);
 
-      App.UI.drawBar(ctx, x + 78, y + 44, 142, 11, cur / target, done ? '#22c55e' : '#f59e0b', '#140904');
+      const barW = Math.max(142, txtMaxW - 8);
+      App.UI.drawBar(ctx, x + 80, y + 44, barW, 12, cur / target, done ? '#22c55e' : '#f59e0b', '#140904');
       ctx.fillStyle = '#fffbeb';
-      ctx.font = 'bold 9.5px "PingFang SC", sans-serif';
+      ctx.font = 'bold 10px "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`${cur} / ${target}`, x + 149, y + 50);
+      ctx.fillText(`${cur} / ${target}`, x + 80 + barW / 2, y + 50.5);
 
       ctx.textAlign = 'left';
       ctx.fillStyle = '#fde047';
-      ctx.font = 'bold 11px "PingFang SC", sans-serif';
+      ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
       const ingotStr = rw.ingot ? `元宝+${rw.ingot} · ` : '';
-      ctx.fillText(`${ingotStr}钱+${rw.gold} · 魂+${rw.soul}`, x + 78, y + 76, 192);
+      ctx.fillText(`${ingotStr}钱+${rw.gold} · 魂+${rw.soul}`, x + 80, y + 76, txtMaxW);
 
       const itemObj = q.itemId && App.Config.ITEMS[q.itemId];
       ctx.fillStyle = '#fed7aa';
-      ctx.font = '10.5px "PingFang SC", sans-serif';
-      ctx.fillText(itemObj ? `附赠：${itemObj.name} ×${q.itemCount || 1}` : `主公经验 +${rw.exp || 0}`, x + 78, y + 98, 192);
+      ctx.font = '11px "PingFang SC", sans-serif';
+      ctx.fillText(itemObj ? `附赠：${itemObj.name} ×${q.itemCount || 1}` : `主公经验 +${rw.exp || 0}`, x + 80, y + 98, txtMaxW);
       ctx.restore();
 
-      App.UI.drawButton(ctx, x + w - 80, y + 40, 68, 42, claimed ? '✓ 已领' : (done ? '领周赏' : '前往'), {
+      App.UI.drawButton(ctx, x + w - 82, y + 40, 72, 42, claimed ? '✓ 已领' : (done ? '领周赏' : '前往'), {
         r: 8,
         grad: done && !claimed ? ['#16a34a', '#15803d'] : ['#78350f', '#451a03'],
         border: '#fef08a',
-        fontSize: 11.5,
+        fontSize: 12,
         disabled: claimed,
       }, () => {
         if (done) App.State.claimWeeklyQuest(q.id);
@@ -862,17 +890,18 @@
     App.UI.drawPanel(ctx, STAGE_X, 126, STAGE_W, 38, {
       r: 9, bg: '#291409', border: '#92400e', lineWidth: 1.3,
     });
+    const catStep = Math.floor((STAGE_W - 20) / ACH_CATS.length);
+    const catBw = catStep - 8;
     ACH_CATS.forEach((c, idx) => {
-      const bw = 96;
-      const bx = STAGE_X + 10 + idx * 104;
+      const bx = STAGE_X + 10 + idx * catStep;
       const by = 131;
       const on = achCat === c.id;
-      App.UI.drawButton(ctx, bx, by, bw, 28, c.label, {
+      App.UI.drawButton(ctx, bx, by, catBw, 28, c.label, {
         r: 6,
         grad: on ? ['#d97706', '#92400e'] : ['#451a03', '#241007'],
         border: on ? '#fef08a' : '#78350f',
-        fontSize: 11,
-      }, () => { achCat = c.id; achPage = 0; });
+        fontSize: 11.5,
+      }, () => { achCat = c.id; achScrollY = 0; });
     });
 
     const filtered = allList.filter((a) => {
@@ -888,20 +917,37 @@
       return sa - sb;
     });
 
-    const pageSize = 6;
-    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-    achPage = Math.max(0, Math.min(achPage, totalPages - 1));
-
-    // 留出右舞台左右两侧各 28px 给悬浮侧边翻页键
-    const gridX = STAGE_X + 30;
-    const cardW = 322;
+    const clipX = STAGE_X;
+    const clipY = 170;
+    const clipW = STAGE_W;
+    const clipH = 354;
+    const cardGap = 10;
+    const cardW = Math.floor((STAGE_W - 12 - cardGap) / 2);
     const cardH = 108;
+    const rowStep = 116;
+    const totalRows = Math.ceil(filtered.length / 2);
+    const totalContentH = totalRows > 0 ? totalRows * rowStep - 8 + 4 : 0;
+    achMaxScrollY = Math.max(0, totalContentH - clipH);
+    achScrollY = Math.max(0, Math.min(achMaxScrollY, achScrollY));
 
-    filtered.slice(achPage * pageSize, achPage * pageSize + pageSize).forEach((a, idx) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(clipX - 2, clipY, clipW + 4, clipH);
+    ctx.clip();
+
+    const firstRow = Math.max(0, Math.floor((achScrollY - 4) / rowStep));
+    const lastRow = Math.min(totalRows - 1, Math.ceil((achScrollY + clipH + 4) / rowStep));
+    const startIdx = firstRow * 2;
+    const endIdx = Math.min(filtered.length, (lastRow + 1) * 2);
+
+    for (let idx = startIdx; idx < endIdx; idx++) {
+      const a = filtered[idx];
       const col = idx % 2;
       const row = Math.floor(idx / 2);
-      const x = gridX + col * (cardW + 10);
-      const y = 172 + row * 116;
+      const x = clipX + col * (cardW + cardGap);
+      const y = Math.round(clipY + 2 + row * rowStep - achScrollY);
+      if (y + cardH < clipY || y > clipY + clipH) continue;
+
       const cur = valOf(a.cat);
       const target = Math.max(1, a.target || 1);
       const claimed = !!claimedMap[a.id];
@@ -916,49 +962,69 @@
 
       drawRewardIcon(ctx, a, x + 10, y + 26, 56);
 
+      const achTxtW = cardW - 76 - 90;
       ctx.save();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 13px "PingFang SC", serif';
-      ctx.fillText(`【${a.title}】`, x + 74, y + 24, 166);
+      ctx.font = 'bold 13.5px "PingFang SC", serif';
+      ctx.fillText(`【${a.title}】`, x + 76, y + 24, achTxtW);
 
       const pct = Math.min(1, cur / target);
-      App.UI.drawBar(ctx, x + 74, y + 42, 156, 13, pct, ready || claimed ? '#22c55e' : '#f59e0b', '#140904');
+      const achBarW = Math.max(150, achTxtW - 4);
+      App.UI.drawBar(ctx, x + 76, y + 42, achBarW, 13, pct, ready || claimed ? '#22c55e' : '#f59e0b', '#140904');
       ctx.fillStyle = '#fffbeb';
-      ctx.font = 'bold 9.5px "PingFang SC", sans-serif';
+      ctx.font = 'bold 10px "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`${Math.min(cur, target)} / ${target}`, x + 152, y + 49);
+      ctx.fillText(`${Math.min(cur, target)} / ${target}`, x + 76 + achBarW / 2, y + 49);
 
       ctx.textAlign = 'left';
       ctx.fillStyle = '#fde68a';
-      ctx.font = '10.5px "PingFang SC", sans-serif';
+      ctx.font = '11px "PingFang SC", sans-serif';
       let extra = '';
       if (a.generalId && App.Config.GENERALS[a.generalId]) extra = ` · 【${App.Config.GENERALS[a.generalId].name}】`;
       else if (a.equipId && App.Config.EQUIP_TEMPLATES[a.equipId]) extra = ` · 【${App.Config.EQUIP_TEMPLATES[a.equipId].name}】`;
       else if (a.itemId && App.Config.ITEMS[a.itemId]) extra = ` · ${App.Config.ITEMS[a.itemId].name}`;
-      ctx.fillText(`钱+${a.gold || 0} 魂+${a.soul || 0}${extra}`, x + 74, y + 80, 166);
+      ctx.fillText(`钱+${a.gold || 0} 魂+${a.soul || 0}${extra}`, x + 76, y + 80, achTxtW);
       ctx.restore();
 
-      App.UI.drawButton(ctx, x + cardW - 78, y + 34, 68, 38, claimed ? '✓ 已领' : (ready ? '领厚赏' : '进行中'), {
+      const btnX = x + cardW - 80;
+      const btnY = y + 34;
+      const btnW = 70;
+      const btnH = 38;
+      App.UI.drawButton(ctx, btnX, btnY, btnW, btnH, claimed ? '✓ 已领' : (ready ? '领厚赏' : '进行中'), {
         r: 7,
         grad: ready ? ['#16a34a', '#15803d'] : ['#5c2c16', '#3b1d0c'],
         border: ready ? '#fef08a' : '#78350f',
-        fontSize: 11,
+        fontSize: 11.5,
         disabled: !ready,
-      }, () => App.State.claimAchievement(a.id));
-    });
+        noHit: true,
+      });
+      if (ready) {
+        const hitTop = Math.max(btnY, clipY);
+        const hitBot = Math.min(btnY + btnH, clipY + clipH);
+        if (hitBot > hitTop + 6) {
+          App.UI.addHit(btnX, hitTop, btnW, hitBot - hitTop, () => App.State.claimAchievement(a.id));
+        }
+      }
+    }
+    ctx.restore();
 
-    // 右侧舞台专属左右侧翻页按钮（不遮挡左侧活动菜单栏）
-    App.UI.drawSidePageButtons(ctx, achPage, totalPages, (p) => { achPage = p; }, {
-      lx: STAGE_X + 1,
-      rx: STAGE_X + STAGE_W - 27,
-      bw: 26,
-      bh: 80,
-      cy: 344,
-      grad: ['#78350f', '#3b1806'],
-      border: '#f59e0b',
-    });
+    if (achMaxScrollY > 0) {
+      const trackX = STAGE_X + STAGE_W - 6;
+      const trackY = clipY + 4;
+      const trackH = clipH - 8;
+      const thumbH = Math.max(30, Math.round((clipH / totalContentH) * trackH));
+      const thumbY = trackY + Math.round((achScrollY / achMaxScrollY) * (trackH - thumbH));
+      ctx.save();
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.16)';
+      App.UI.roundRect(ctx, trackX, trackY, 4.5, trackH, 2.5);
+      ctx.fill();
+      ctx.fillStyle = '#f59e0b';
+      App.UI.roundRect(ctx, trackX, thumbY, 4.5, thumbH, 2.5);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   // ==================== 5. 天命祈愿（天命轮盘联动活动展台） ====================
@@ -978,7 +1044,7 @@
     });
 
     // 左侧八卦紫金轮盘纹章视觉区
-    const wCx = STAGE_X + 168;
+    const wCx = STAGE_X + Math.round(STAGE_W * 0.23);
     const wCy = 316;
     ctx.save();
     const glow = ctx.createRadialGradient(wCx, wCy, 12, wCx, wCy, 126);
@@ -1031,40 +1097,44 @@
     ctx.restore();
 
     // 右侧轮盘奖池一览（2×4 格）与直达按钮
+    const rightGridX = STAGE_X + Math.round(STAGE_W * 0.44);
+    const rightGridW = STAGE_X + STAGE_W - 18 - rightGridX;
+    const pGap = 10;
+    const pW = Math.floor((rightGridW - pGap * 3) / 4);
     ctx.save();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fef08a';
     ctx.font = 'bold 14.5px "PingFang SC", serif';
-    ctx.fillText('✦ 本期天命轮盘核心奖池一览 ✦', STAGE_X + 332, 156);
+    ctx.fillText('✦ 本期天命轮盘核心奖池一览 ✦', rightGridX, 156);
     ctx.restore();
 
     const prizes = (App.Config.WHEEL_PRIZES || []).slice(0, 8);
     prizes.forEach((p, i) => {
       const col = i % 4;
       const row = Math.floor(i / 4);
-      const px = STAGE_X + 332 + col * 90;
-      const py = 178 + row * 106;
+      const px = rightGridX + col * (pW + pGap);
+      const py = 178 + row * 108;
       const rw = p.reward || {};
       const isRare = !!(rw.generalId || rw.ingot >= 50 || (rw.itemId && rw.itemId.includes('gold')));
 
-      App.UI.drawPanel(ctx, px, py, 82, 94, {
+      App.UI.drawPanel(ctx, px, py, pW, 96, {
         r: 9,
         bg: isRare ? '#4c1d4b' : '#2b1638',
         border: isRare ? '#fde047' : '#b45309',
         lineWidth: isRare ? 1.8 : 1.2,
       });
-      drawRewardIcon(ctx, rw, px + 15, py + 10, 52);
+      drawRewardIcon(ctx, rw, px + Math.round((pW - 54) / 2), py + 10, 54);
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = isRare ? '#fde047' : '#fef3c7';
-      ctx.font = 'bold 10px "PingFang SC", sans-serif';
-      ctx.fillText((p.label || '').slice(0, 6), px + 41, py + 78, 74);
+      ctx.font = 'bold 11px "PingFang SC", sans-serif';
+      ctx.fillText((p.label || '').slice(0, 6), px + pW / 2, py + 80, pW - 8);
       ctx.restore();
     });
 
-    App.UI.drawButton(ctx, STAGE_X + 382, 418, 256, 48, '立即前往天命轮盘祈愿', {
+    App.UI.drawButton(ctx, Math.round(rightGridX + (rightGridW - 268) / 2), 418, 268, 48, '立即前往天命轮盘祈愿', {
       r: 10, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 14,
       subText: tickets > 0 ? `当前可免费祈愿 ${tickets} 次` : '支持天命券或元宝祈愿',
     }, () => App.Main.goScene('wheel'));
@@ -1074,22 +1144,26 @@
   function render(ctx) {
     const W = App.Platform.LOGICAL_W;
     const H = App.Platform.LOGICAL_H;
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : { panelLeft: 14, panelRight: W - 14, panelW: W - 28 };
+    const PX = safe.panelLeft, PR = safe.panelRight, PW = safe.panelW;
     const st = App.State.get();
 
     ctx.fillStyle = '#140a05';
     App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
-    // 满屏暗金帝王庆典主画框（y=58..532，彻底消除底部留白）
-    App.UI.drawPanel(ctx, 18, 58, W - 36, 474, {
+    // 满屏暗金帝王庆典主画框（占满安全区全宽，消除左右黑边留白）
+    App.UI.drawPanel(ctx, PX, 58, PW, 474, {
       r: 14, bg: '#1b0d06', border: '#b4782c', lineWidth: 2,
     });
 
     // ==================== 左侧垂直活动菜单栏（王者荣耀活动中心风格） ====================
-    const sideX = 26;
+    const sideX = PX + 8;
     const sideY = 66;
     const sideW = 186;
     const sideH = 458;
+    STAGE_X = sideX + sideW + 8;
+    STAGE_W = PR - 8 - STAGE_X;
     App.UI.drawPanel(ctx, sideX, sideY, sideW, sideH, {
       r: 11, bg: '#120804', border: '#784418', lineWidth: 1.4,
     });
@@ -1234,7 +1308,7 @@
 
       if (m.dot) drawRedDot(ctx, mx + mw - 5, my + 6);
 
-      App.UI.addHit(mx, my, mw, mh, () => { curTab = m.id; });
+      App.UI.addHit(mx, my, mw, mh, () => { curTab = m.id; achScrollY = 0; });
     });
 
     // ==================== 右侧具体活动内容舞台 ====================
@@ -1247,5 +1321,5 @@
   }
 
   App.Scenes = App.Scenes || {};
-  App.Scenes.activity = { enter, render };
+  App.Scenes.activity = { enter, render, onDrag };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

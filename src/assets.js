@@ -157,10 +157,17 @@
     if (!App.Platform || !App.Platform.loadStorage) return;
     const cached = App.Platform.loadStorage('sixiang_remote_assets');
     if (!cached || !cached.assets || !cached.base) return;
-    const apiBase = (App.API && App.API.API_BASE) || 'http://139.199.162.99:38081';
+    const apiBase = (App.API && App.API.API_BASE) || 'https://sgz.xlike.cn';
     const base = /^https?:\/\//.test(cached.base) ? cached.base : (apiBase + cached.base);
-    if (!remoteBase) remoteBase = base;
-    if (!Object.keys(remoteMap).length) remoteMap = cached.assets;
+    primeFromManifest(base, cached.assets);
+  }
+
+  /** 清单刚返回时不等配置/登录完成，立即最高优先级预热四象圣兽原画与背景 */
+  function primeFromManifest(base, map) {
+    if (!map) return;
+    if (base) remoteBase = base;
+    if (!Object.keys(remoteMap).length) remoteMap = map;
+    else Object.assign(remoteMap, map);
     ['beast_qinglong', 'beast_zhuque', 'beast_baihu', 'beast_xuanwu', 'bg_map'].forEach((k) => {
       if (remoteMap[k]) loadImage(k, false, true);
     });
@@ -228,8 +235,8 @@
   }
 
   function getProgress() {
-    return totalCount === 0 ? 1 : loadedCount / totalCount;
+    return totalCount === 0 ? 0 : loadedCount / totalCount;
   }
 
-  App.Assets = { applyManifest, primeBootVisuals, get, has, isLoading, getProgress };
+  App.Assets = { applyManifest, primeBootVisuals, primeFromManifest, get, has, isLoading, getProgress };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

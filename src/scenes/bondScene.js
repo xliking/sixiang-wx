@@ -4,8 +4,10 @@
   let tab = 'bonds'; // bonds | combos | symbols | resonance
   let catFilter = 'all'; // all | active | ready | shu | wei | wu | qun | cross
   let comboCatFilter = 'all';
-  let page = 0;
-  let comboPage = 0;
+  let bondScrollY = 0;
+  let bondMaxScrollY = 0;
+  let comboScrollY = 0;
+  let comboMaxScrollY = 0;
 
   const CAT_TABS = [
     { id: 'all', label: '全部羁绊' },
@@ -36,8 +38,16 @@
   function enter(params) {
     const p = params || {};
     if (p.tab) tab = p.tab;
-    page = 0;
-    comboPage = 0;
+    bondScrollY = 0;
+    comboScrollY = 0;
+  }
+
+  function onDrag(dx, dy) {
+    if (tab === 'bonds' && bondMaxScrollY > 0) {
+      bondScrollY = Math.max(0, Math.min(bondMaxScrollY, bondScrollY - dy));
+    } else if (tab === 'combos' && comboMaxScrollY > 0) {
+      comboScrollY = Math.max(0, Math.min(comboMaxScrollY, comboScrollY - dy));
+    }
   }
 
   function formatBonusTags(b, full) {
@@ -82,26 +92,28 @@
     });
   }
 
-  function drawBondsTab(ctx, W) {
+  function drawBondsTab(ctx, PX, PR, PW, H) {
     const st = App.State.get();
     const C = App.Config;
     const depSet = new Set(st.deployIds || []);
     const usableIds = App.State.getDeployableGeneralIds ? App.State.getDeployableGeneralIds() : Object.keys(st.ownedGenerals || {});
     const usableSet = new Set(usableIds);
 
-    // 分类筛选条
-    let fx = 38;
+    // 分类筛选条（加大更易点）
+    let fx = PX + 12;
+    const fY = 116;
+    const fH = 28;
     CAT_TABS.forEach((ct) => {
       const on = catFilter === ct.id;
-      const bw = ct.label.length >= 4 ? 82 : 64;
-      App.UI.drawButton(ctx, fx, 114, bw, 24, ct.label, {
-        r: 6,
+      const bw = ct.label.length >= 4 ? 86 : 64;
+      App.UI.drawButton(ctx, fx, fY, bw, fH, ct.label, {
+        r: 7,
         grad: on ? ['#b45309', '#78350f'] : undefined,
         bg: on ? undefined : '#e5cfa3',
         border: on ? '#fef08a' : '#a16207',
         color: on ? '#fef08a' : '#451a03',
-        fontSize: 10.5,
-      }, () => { catFilter = ct.id; page = 0; });
+        fontSize: 12.5,
+      }, () => { catFilter = ct.id; bondScrollY = 0; });
       fx += bw + 6;
     });
 
@@ -125,30 +137,60 @@
       return true;
     }).sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || (b.ready ? 1 : 0) - (a.ready ? 1 : 0));
 
-    const perPage = 4; // 2×2 大图谱卡，清晰呈现全部头像、数值加持与局内特技！
-    const totalPages = Math.max(1, Math.ceil(allBonds.length / perPage));
-    if (page >= totalPages) page = totalPages - 1;
-    if (page < 0) page = 0;
-
-    App.UI.drawPagination(ctx, W - 270, 113, 232, 25, page, totalPages, (np) => { page = np; }, { bg: '#5c2c16', border: '#a16207' });
+    const hintW = PR - 14 - fx;
+    if (hintW > 90) {
+      ctx.save();
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#78350f';
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText(`共 ${allBonds.length} 条 · 上下滑动浏览`, PR - 14, fY + fH / 2, hintW);
+      ctx.restore();
+    }
 
     if (!allBonds.length) {
+      bondMaxScrollY = 0;
+      bondScrollY = 0;
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#78350f';
-      ctx.font = 'bold 14px "PingFang SC", sans-serif';
-      ctx.fillText('当前筛选下暂无匹配的将星羁绊', W / 2, 310);
+      ctx.font = 'bold 16px "PingFang SC", sans-serif';
+      ctx.fillText('当前筛选下暂无匹配的将星羁绊', PX + PW / 2, 324);
       ctx.restore();
       return;
     }
 
-    const slice = allBonds.slice(page * perPage, (page + 1) * perPage);
-    const cw = 436, ch = 182, gapX = 12, gapY = 10;
-    slice.forEach((hb, idx) => {
+    const clipX = PX + 8;
+    const clipY = 150;
+    const clipW = PW - 16;
+    const clipH = H - clipY - 12;
+    const gapX = 12, gapY = 10;
+    const scrollPadR = 10;
+    const cw = Math.floor((PW - 24 - scrollPadR - gapX) / 2);
+    const ch = 184;
+    const rowStep = ch + gapY;
+    const totalRows = Math.ceil(allBonds.length / 2);
+    const totalH = totalRows * rowStep - gapY + 6;
+    bondMaxScrollY = Math.max(0, totalH - clipH);
+    bondScrollY = Math.max(0, Math.min(bondMaxScrollY, bondScrollY));
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(clipX, clipY, clipW, clipH);
+    ctx.clip();
+
+    const firstRow = Math.max(0, Math.floor((bondScrollY - 4) / rowStep));
+    const lastRow = Math.min(totalRows - 1, Math.ceil((bondScrollY + clipH + 4) / rowStep));
+    const startIdx = firstRow * 2;
+    const endIdx = Math.min(allBonds.length, (lastRow + 1) * 2);
+
+    for (let idx = startIdx; idx < endIdx; idx++) {
+      const hb = allBonds[idx];
       const col = idx % 2;
       const row = Math.floor(idx / 2);
-      const x = 38 + col * (cw + gapX);
-      const y = 146 + row * (ch + gapY);
+      const x = PX + 12 + col * (cw + gapX);
+      const y = Math.round(clipY + 2 + row * rowStep - bondScrollY);
+      if (y + ch < clipY || y > clipY + clipH) continue;
       const catCol = CAT_COLORS[hb.category] || '#b45309';
 
       App.UI.drawPanel(ctx, x, y, cw, ch, {
@@ -160,41 +202,46 @@
 
       // 标题栏 + 阵营徽章 + 激活进度
       ctx.save();
-      App.UI.roundRect(ctx, x + 10, y + 9, 60, 18, 5);
+      App.UI.roundRect(ctx, x + 10, y + 9, 68, 22, 5);
       ctx.fillStyle = catCol;
       ctx.fill();
       ctx.fillStyle = '#fffbeb';
-      ctx.font = 'bold 9.5px "PingFang SC", sans-serif';
+      ctx.font = 'bold 11px "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(CAT_NAMES[hb.category] || '名将羁绊', x + 40, y + 18.5);
+      ctx.fillText(CAT_NAMES[hb.category] || '名将羁绊', x + 44, y + 20);
 
       ctx.textAlign = 'left';
       ctx.fillStyle = hb.active ? '#fef08a' : '#451a03';
-      ctx.font = 'bold 15px "PingFang SC", serif';
-      ctx.fillText(`【${hb.name}】`, x + 76, y + 18.5);
+      ctx.font = 'bold 16.5px "PingFang SC", serif';
+      const titleStr = `【${hb.name}】`;
+      ctx.fillText(titleStr, x + 84, y + 20);
+      const titleW = ctx.measureText(titleStr).width;
 
       const statusTxt = hb.isFull
         ? `✦满编大成(${hb.depHit}/${hb.generals.length})`
         : (hb.active ? `★已激活(${hb.depHit}/${hb.need})` : (hb.ready ? `可激活(已募${hb.ownHit}/${hb.need})` : `已募 ${hb.ownHit}/${hb.need}`));
       ctx.fillStyle = hb.active ? '#4ade80' : (hb.ready ? '#15803d' : '#92400e');
-      ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-      ctx.fillText(statusTxt, x + 184, y + 18.5);
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText(statusTxt, x + 90 + titleW, y + 20, Math.max(80, cw - (90 + titleW) - (hb.ready && !hb.isFull ? 112 : 14)));
       ctx.restore();
 
       if (hb.ready && !hb.isFull) {
-        App.UI.drawButton(ctx, x + cw - 98, y + 6, 88, 24, hb.active ? '补齐满编' : '一键上阵', {
-          r: 6, grad: ['#16a34a', '#15803d'], border: '#bbf7d0', fontSize: 10,
-        }, () => quickDeployGroup(hb.generals));
+        const btnY = y + 6;
+        const btnVisible = btnY + 28 > clipY && btnY < clipY + clipH;
+        App.UI.drawButton(ctx, x + cw - 106, btnY, 96, 28, hb.active ? '补齐满编' : '一键上阵', {
+          r: 6, grad: ['#16a34a', '#15803d'], border: '#bbf7d0', fontSize: 12,
+        }, btnVisible ? () => quickDeployGroup(hb.generals) : null);
       }
 
       // 将领头像列（支持最多 7 名将领横向自适应排布，点击查看名将详情）
       const gens = hb.generals || [];
-      const pSz = gens.length >= 6 ? 44 : 48;
-      const pStep = gens.length >= 6 ? 58 : 66;
+      const pSz = gens.length >= 6 ? 48 : 52;
+      const maxStep = Math.floor((cw - 24 - pSz) / Math.max(1, Math.min(gens.length, 7) - 1));
+      const pStep = gens.length <= 1 ? 0 : Math.min(72, Math.max(pSz + 8, maxStep));
       gens.slice(0, 7).forEach((gid, gi) => {
         const px = x + 12 + gi * pStep;
-        const py = y + 34;
+        const py = y + 36;
         const gCfg = C.GENERALS[gid];
         if (!gCfg) return;
         const inDep = depSet.has(gid);
@@ -211,26 +258,30 @@
 
         ctx.save();
         if (inDep) {
-          App.UI.roundRect(ctx, px, py, 28, 12, 3);
+          App.UI.roundRect(ctx, px, py, 32, 14, 3);
           ctx.fillStyle = '#15803d';
           ctx.fill();
           ctx.fillStyle = '#fef08a';
-          ctx.font = 'bold 8px sans-serif';
+          ctx.font = 'bold 9.5px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText('上阵', px + 14, py + 9);
+          ctx.fillText('上阵', px + 16, py + 10.5);
         }
         ctx.textAlign = 'center';
         ctx.fillStyle = hb.active ? (isOwn ? '#fde68a' : '#9ca3af') : (isOwn ? '#451a03' : '#78716c');
-        ctx.font = 'bold 9.5px "PingFang SC", sans-serif';
-        ctx.fillText(gCfg.name, px + pSz / 2, py + pSz + 11, pStep - 2);
+        ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+        ctx.fillText(gCfg.name, px + pSz / 2, py + pSz + 13, Math.max(pSz + 10, pStep - 2));
         ctx.restore();
 
-        App.UI.addHit(px, py, pSz, pSz + 14, () => App.Main.goScene('roster', { gid }));
+        const hitTop = Math.max(py, clipY);
+        const hitBot = Math.min(py + pSz + 16, clipY + clipH);
+        if (hitBot > hitTop + 8) {
+          App.UI.addHit(px, hitTop, pSz, hitBot - hitTop, () => App.Main.goScene('roster', { gid }));
+        }
       });
 
       // 数值加持与局内特技说明框
-      const boxY = y + 102;
-      App.UI.drawPanel(ctx, x + 10, boxY, cw - 20, 72, {
+      const boxY = y + 106;
+      App.UI.drawPanel(ctx, x + 10, boxY, cw - 20, 70, {
         r: 7,
         bg: hb.active ? 'rgba(15, 8, 4, 0.72)' : '#f3e4c0',
         border: hb.active ? 'rgba(250, 204, 21, 0.45)' : '#d4b483',
@@ -242,17 +293,34 @@
       ctx.save();
       ctx.textAlign = 'left';
       ctx.fillStyle = hb.active ? '#fde047' : '#9a3412';
-      ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-      ctx.fillText(`数值加持：${baseTags} ${fullTags}`, x + 18, boxY + 18, cw - 36);
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText(`数值加持：${baseTags} ${fullTags}`, x + 18, boxY + 19, cw - 36);
 
       ctx.fillStyle = hb.active ? '#86efac' : '#1e3a8a';
-      ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-      App.UI.drawWrappedText(ctx, `✦ 专属特技：${hb.mechDesc || hb.desc || ''}`, x + 18, boxY + 38, cw - 36, 16, 'left');
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      App.UI.drawWrappedText(ctx, `✦ 专属特技：${hb.mechDesc || hb.desc || ''}`, x + 18, boxY + 40, cw - 36, 17.5, 'left');
       ctx.restore();
-    });
+    }
+    ctx.restore();
+
+    if (bondMaxScrollY > 0) {
+      const trackX = PR - 12;
+      const trackY = clipY + 4;
+      const trackH = clipH - 8;
+      const thumbH = Math.max(30, Math.round((clipH / totalH) * trackH));
+      const thumbY = trackY + Math.round((bondScrollY / bondMaxScrollY) * (trackH - thumbH));
+      ctx.save();
+      ctx.fillStyle = 'rgba(92, 44, 22, 0.22)';
+      App.UI.roundRect(ctx, trackX, trackY, 5, trackH, 2.5);
+      ctx.fill();
+      ctx.fillStyle = '#9a3412';
+      App.UI.roundRect(ctx, trackX, thumbY, 5, thumbH, 2.5);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
-  function drawFourSymbolsTab(ctx, W) {
+  function drawFourSymbolsTab(ctx, PX, PR, PW) {
     const st = App.State.get();
     const C = App.Config;
     const depSet = new Set(st.deployIds || []);
@@ -261,13 +329,15 @@
     const activeBSet = new Set([st.activeBeastId, ...(st.supportBeastIds || [])].filter((b) => b && st.ownedBeasts && st.ownedBeasts[b]));
 
     const schools = (C.BONDS && C.BONDS.fourSymbols) || [];
-    const cw = 436, ch = 198, gapX = 12, gapY = 10;
+    const gapX = 12, gapY = 10;
+    const cw = Math.floor((PW - 24 - gapX) / 2);
+    const ch = 200;
 
     schools.slice(0, 4).forEach((fs, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
-      const x = 38 + col * (cw + gapX);
-      const y = 116 + row * (ch + gapY);
+      const x = PX + 12 + col * (cw + gapX);
+      const y = 118 + row * (ch + gapY);
 
       const genHit = (fs.generals || []).filter((g) => depSet.has(g)).length;
       const beastHit = (fs.beasts || []).some((b) => activeBSet.has(b)) ? 1 : 0;
@@ -285,43 +355,45 @@
       ctx.save();
       ctx.textAlign = 'left';
       ctx.fillStyle = fs.border;
-      ctx.font = 'bold 15px "PingFang SC", serif';
-      ctx.fillText(`${fs.name}`, x + 14, y + 22);
+      ctx.font = 'bold 16.5px "PingFang SC", serif';
+      ctx.fillText(`${fs.name}`, x + 14, y + 23);
+      const nameW = ctx.measureText(fs.name).width;
 
       ctx.fillStyle = isFull ? '#fde047' : (active ? '#4ade80' : '#cbd5e1');
-      ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
       ctx.fillText(
         isFull ? `✦ 4灵大成 (${totalHit}灵在阵)` : (active ? `★ 2灵共鸣已激活 (${totalHit}灵)` : `当前在阵 ${totalHit}/2 灵`),
-        x + 216, y + 22
+        x + 22 + nameW, y + 23, Math.max(90, cw - (22 + nameW) - 108)
       );
       ctx.restore();
 
-      App.UI.drawButton(ctx, x + cw - 92, y + 8, 80, 24, '流派配队', {
-        r: 6, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 10.5,
+      App.UI.drawButton(ctx, x + cw - 102, y + 7, 90, 28, '流派配队', {
+        r: 6, grad: ['#d97706', '#92400e'], border: '#fef08a', fontSize: 12,
       }, () => quickDeployGroup(fs.generals || [], fs.beasts || []));
 
       // 圣兽图标 + 代表名将头像（展示前 6 位代表名将）
       let px = x + 12;
-      const py = y + 36;
+      const py = y + 38;
       const repBeast = (fs.beasts || [])[0];
       if (repBeast && C.BEASTS[repBeast]) {
         const hasB = !!(st.ownedBeasts && st.ownedBeasts[repBeast]);
         ctx.save();
         if (!hasB) ctx.globalAlpha = 0.45;
-        App.Portraits.drawBeastPortrait(ctx, repBeast, px, py, 44, {
+        App.Portraits.drawBeastPortrait(ctx, repBeast, px, py, 46, {
           radius: 7, border: beastHit ? '#4ade80' : fs.border, lineWidth: 1.6,
         });
         ctx.restore();
         ctx.save();
         ctx.textAlign = 'center';
         ctx.fillStyle = beastHit ? '#86efac' : '#fde68a';
-        ctx.font = 'bold 9px "PingFang SC", sans-serif';
-        ctx.fillText((C.BEASTS[repBeast].shortName || '神兽') + (beastHit ? '★' : ''), px + 22, py + 55);
+        ctx.font = 'bold 11px "PingFang SC", sans-serif';
+        ctx.fillText((C.BEASTS[repBeast].shortName || '神兽') + (beastHit ? '★' : ''), px + 23, py + 58);
         ctx.restore();
-        px += 54;
+        px += 58;
       }
 
       const sortedGens = (fs.generals || []).slice().sort((a, b) => (depSet.has(b) ? 1 : 0) - (depSet.has(a) ? 1 : 0) || (usableSet.has(b) ? 1 : 0) - (usableSet.has(a) ? 1 : 0));
+      const genStep = Math.min(60, Math.floor((cw - (px - x) - 52) / 6));
       sortedGens.slice(0, 6).forEach((gid) => {
         const gCfg = C.GENERALS[gid];
         if (!gCfg) return;
@@ -329,60 +401,60 @@
         const isOwn = usableSet.has(gid);
         ctx.save();
         if (!isOwn) ctx.globalAlpha = 0.42;
-        App.Portraits.drawGeneralPortrait(ctx, gid, px, py, 42, {
+        App.Portraits.drawGeneralPortrait(ctx, gid, px, py, 44, {
           radius: 6, border: inDep ? '#4ade80' : (isOwn ? '#fde047' : '#64748b'), lineWidth: inDep ? 2 : 1.2,
         });
         ctx.restore();
         ctx.save();
         ctx.textAlign = 'center';
         ctx.fillStyle = inDep ? '#4ade80' : (isOwn ? '#fef3c7' : '#94a3b8');
-        ctx.font = '9px "PingFang SC", sans-serif';
-        ctx.fillText(gCfg.name, px + 21, py + 54, 48);
+        ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
+        ctx.fillText(gCfg.name, px + 22, py + 57, Math.max(46, genStep));
         ctx.restore();
-        App.UI.addHit(px, py, 42, 56, () => App.Main.goScene('roster', { gid }));
-        px += 52;
+        App.UI.addHit(px, py, 44, 60, () => App.Main.goScene('roster', { gid }));
+        px += Math.max(50, genStep);
       });
       if ((fs.generals || []).length > 6) {
         ctx.save();
         ctx.fillStyle = '#fde68a';
-        ctx.font = 'bold 10px "PingFang SC", sans-serif';
+        ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
         ctx.fillText(`等${fs.generals.length}将`, px + 4, py + 28);
         ctx.restore();
       }
 
       // 下方数值与流派质变特技
-      App.UI.drawPanel(ctx, x + 10, y + 98, cw - 20, 90, {
+      App.UI.drawPanel(ctx, x + 10, y + 103, cw - 20, 88, {
         r: 8, bg: 'rgba(10, 6, 4, 0.72)', border: 'rgba(255,255,255,0.16)', lineWidth: 1,
       });
       ctx.save();
       ctx.textAlign = 'left';
       ctx.fillStyle = '#fde047';
-      ctx.font = 'bold 10.2px "PingFang SC", sans-serif';
-      ctx.fillText(`2灵：${formatBonusTags(fs, false).join('·')}  |  4灵：${formatBonusTags(fs, true).join('·')}`, x + 18, y + 116, cw - 36);
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText(`2灵：${formatBonusTags(fs, false).join('·')}  |  4灵：${formatBonusTags(fs, true).join('·')}`, x + 18, y + 122, cw - 36);
 
       ctx.fillStyle = '#e2e8f0';
-      ctx.font = '10.5px "PingFang SC", sans-serif';
-      App.UI.drawWrappedText(ctx, fs.mechDesc || '', x + 18, y + 138, cw - 36, 16, 'left');
+      ctx.font = '12px "PingFang SC", sans-serif';
+      App.UI.drawWrappedText(ctx, fs.mechDesc || '', x + 18, y + 144, cw - 36, 17, 'left');
 
       const beastNames = (fs.beasts || []).map((b) => C.BEASTS[b] && C.BEASTS[b].shortName).filter(Boolean).join('/');
       ctx.fillStyle = '#93c5fd';
-      ctx.font = '9.8px "PingFang SC", sans-serif';
-      ctx.fillText(`契合圣兽（主战或护法均计+1灵）：${beastNames}`, x + 18, y + 178, cw - 36);
+      ctx.font = '11px "PingFang SC", sans-serif';
+      ctx.fillText(`契合圣兽（主战或护法均计+1灵）：${beastNames}`, x + 18, y + 181, cw - 36);
       ctx.restore();
     });
   }
 
-  function drawResonanceTab(ctx, W) {
+  function drawResonanceTab(ctx, PX, PR, PW) {
     const lb = App.State.getLineupBondSummary ? App.State.getLineupBondSummary() : {};
     const facRes = (App.Config.BONDS && App.Config.BONDS.factionResonance) || [];
 
     // 当前阵容总加成面板
-    App.UI.drawPanel(ctx, 38, 118, W - 76, 128, { r: 11, bg: '#281509', border: '#facc15', lineWidth: 2 });
+    App.UI.drawPanel(ctx, PX + 12, 118, PW - 24, 134, { r: 11, bg: '#281509', border: '#facc15', lineWidth: 2 });
     ctx.save();
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 15px "PingFang SC", serif';
-    ctx.fillText('★ 当前出战阵容 · 羁绊与流派总属性汇总', 54, 144);
+    ctx.font = 'bold 16.5px "PingFang SC", serif';
+    ctx.fillText('★ 当前出战阵容 · 羁绊与流派总属性汇总', PX + 28, 145);
 
     const summaryItems = [
       `攻击加成 +${Math.round((lb.atkPct || 0) * 100)}%`,
@@ -396,12 +468,13 @@
       `伤害减免 +${Math.round((lb.dmgReduce || 0) * 100)}%`,
       `开局怒气 +${Math.round(lb.initRage || 0)}`,
     ];
+    const colStep = Math.floor((PW - 56) / 5);
     summaryItems.forEach((txt, i) => {
-      const sx = 56 + (i % 5) * 172;
-      const sy = 176 + Math.floor(i / 5) * 28;
+      const sx = PX + 28 + (i % 5) * colStep;
+      const sy = 178 + Math.floor(i / 5) * 30;
       ctx.fillStyle = '#86efac';
-      ctx.font = 'bold 12px "PingFang SC", sans-serif';
-      ctx.fillText(txt, sx, sy);
+      ctx.font = 'bold 13.5px "PingFang SC", sans-serif';
+      ctx.fillText(txt, sx, sy, colStep - 8);
     });
 
     const actNames = [
@@ -410,30 +483,30 @@
       ...(lb.activeBonds || []).map((b) => `羁绊【${b.name}】`),
     ].filter(Boolean);
     ctx.fillStyle = '#fde68a';
-    ctx.font = '11.5px "PingFang SC", sans-serif';
-    ctx.fillText(actNames.length ? `已生效词条：${actNames.join('  ·  ')}` : '当前尚未触发阵营共鸣或名将羁绊，可前往「宿命将星谱」一键配队！', 54, 232, W - 110);
+    ctx.font = '13px "PingFang SC", sans-serif';
+    ctx.fillText(actNames.length ? `已生效词条：${actNames.join('  ·  ')}` : '当前尚未触发阵营共鸣或名将羁绊，可前往「宿命将星谱」一键配队！', PX + 28, 236, PW - 56);
     ctx.restore();
 
     // 下方：4 档阵营共鸣说明
     facRes.forEach((fr, i) => {
-      const y = 260 + i * 64;
+      const y = 264 + i * 64;
       const isAct = lb.activeFaction && lb.activeFaction.id === fr.id;
-      App.UI.drawPanel(ctx, 38, y, W - 76, 54, {
+      App.UI.drawPanel(ctx, PX + 12, y, PW - 24, 56, {
         r: 9, bg: isAct ? '#36200d' : '#fff7e0', border: isAct ? '#4ade80' : '#a16207', lineWidth: isAct ? 2 : 1.2,
       });
       ctx.save();
       ctx.textAlign = 'left';
       ctx.fillStyle = isAct ? '#4ade80' : '#451a03';
-      ctx.font = 'bold 14px "PingFang SC", serif';
-      ctx.fillText(`${isAct ? '★ [生效中] ' : ''}${fr.name}`, 56, y + 22);
+      ctx.font = 'bold 15.5px "PingFang SC", serif';
+      ctx.fillText(`${isAct ? '★ [生效中] ' : ''}${fr.name}`, PX + 28, y + 23);
       ctx.fillStyle = isAct ? '#fef3c7' : '#78350f';
-      ctx.font = '12px "PingFang SC", sans-serif';
-      ctx.fillText(fr.desc || '', 56, y + 42, W - 120);
+      ctx.font = '13px "PingFang SC", sans-serif';
+      ctx.fillText(fr.desc || '', PX + 28, y + 44, PW - 56);
       ctx.restore();
     });
   }
 
-  function drawCombosTab(ctx, W) {
+  function drawCombosTab(ctx, PX, PR, PW, H) {
     const st = App.State.get();
     const C = App.Config;
     const depSet = new Set(st.deployIds || []);
@@ -464,18 +537,18 @@
       { id: 'qun', label: '群雄' },
       { id: 'cross', label: '跨国宿命' },
     ];
-    let fx = 38;
+    let fx = PX + 12;
     comboTabs.forEach((ct) => {
       const on = comboCatFilter === ct.id;
-      const bw = ct.label.length >= 6 ? 98 : (ct.label.length >= 4 ? 82 : 62);
-      App.UI.drawButton(ctx, fx, 114, bw, 24, ct.label, {
-        r: 6,
+      const bw = ct.label.length >= 6 ? 106 : (ct.label.length >= 4 ? 86 : 66);
+      App.UI.drawButton(ctx, fx, 116, bw, 28, ct.label, {
+        r: 7,
         grad: on ? ['#b45309', '#78350f'] : undefined,
         bg: on ? undefined : '#e5cfa3',
         border: on ? '#fef08a' : '#a16207',
         color: on ? '#fef08a' : '#451a03',
-        fontSize: 10.8,
-      }, () => { comboCatFilter = ct.id; comboPage = 0; });
+        fontSize: 12.5,
+      }, () => { comboCatFilter = ct.id; comboScrollY = 0; });
       fx += bw + 6;
     });
 
@@ -486,27 +559,59 @@
       return true;
     }).sort((a, b) => (b.active ? 2 : (b.canAssemble ? 1 : 0)) - (a.active ? 2 : (a.canAssemble ? 1 : 0)));
 
+    const hintW = PR - 14 - fx;
+    if (hintW > 80) {
+      ctx.save();
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#78350f';
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText(`共 ${list.length} 式 · 上下滑动浏览`, PR - 14, 130, hintW);
+      ctx.restore();
+    }
+
     if (!list.length) {
+      comboMaxScrollY = 0;
+      comboScrollY = 0;
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#78350f';
-      ctx.font = 'bold 14px "PingFang SC", sans-serif';
-      ctx.fillText('当前分类下暂无满足条件的合击无双组合', W / 2, 305);
+      ctx.font = 'bold 16px "PingFang SC", sans-serif';
+      ctx.fillText('当前分类下暂无满足条件的合击无双组合', PX + PW / 2, 320);
       ctx.restore();
       return;
     }
 
-    const perPage = 4;
-    const totalPages = Math.max(1, Math.ceil(list.length / perPage));
-    if (comboPage >= totalPages) comboPage = totalPages - 1;
-    const slice = list.slice(comboPage * perPage, (comboPage + 1) * perPage);
+    const clipX = PX + 8;
+    const clipY = 150;
+    const clipW = PW - 16;
+    const clipH = H - clipY - 12;
+    const gapX = 12, gapY = 10;
+    const scrollPadR = 10;
+    const cw = Math.floor((PW - 24 - scrollPadR - gapX) / 2);
+    const ch = 166;
+    const rowStep = ch + gapY;
+    const totalRows = Math.ceil(list.length / 2);
+    const totalH = totalRows * rowStep - gapY + 6;
+    comboMaxScrollY = Math.max(0, totalH - clipH);
+    comboScrollY = Math.max(0, Math.min(comboMaxScrollY, comboScrollY));
 
-    const cw = Math.floor((W - 88) / 2); // 436
-    const ch = 162;
-    slice.forEach((cs, idx) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(clipX, clipY, clipW, clipH);
+    ctx.clip();
+
+    const firstRow = Math.max(0, Math.floor((comboScrollY - 4) / rowStep));
+    const lastRow = Math.min(totalRows - 1, Math.ceil((comboScrollY + clipH + 4) / rowStep));
+    const startIdx = firstRow * 2;
+    const endIdx = Math.min(list.length, (lastRow + 1) * 2);
+
+    for (let idx = startIdx; idx < endIdx; idx++) {
+      const cs = list[idx];
       const col = idx % 2, row = Math.floor(idx / 2);
-      const x = 38 + col * (cw + 12);
-      const y = 146 + row * (ch + 10);
+      const x = PX + 12 + col * (cw + gapX);
+      const y = Math.round(clipY + 2 + row * rowStep - comboScrollY);
+      if (y + ch < clipY || y > clipY + clipH) continue;
 
       App.UI.drawPanel(ctx, x, y, cw, ch, {
         r: 11,
@@ -517,42 +622,44 @@
 
       // 标题与阵营角标
       ctx.save();
-      App.UI.roundRect(ctx, x + 10, y + 9, 64, 19, 5);
+      App.UI.roundRect(ctx, x + 10, y + 9, 70, 22, 5);
       ctx.fillStyle = cs.bg || '#7c2d12';
       ctx.fill();
       ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 10px "PingFang SC", sans-serif';
+      ctx.font = 'bold 11px "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(cs.tag || '宿命合击', x + 42, y + 18.5);
+      ctx.fillText(cs.tag || '宿命合击', x + 45, y + 20);
 
       ctx.textAlign = 'left';
       ctx.fillStyle = cs.active ? '#fde047' : '#451a03';
-      ctx.font = 'bold 15px "PingFang SC", serif';
-      ctx.fillText(`${cs.active ? '★ ' : ''}${cs.name}`, x + 82, y + 19, cw - 188);
+      ctx.font = 'bold 16.5px "PingFang SC", serif';
+      ctx.fillText(`${cs.active ? '★ ' : ''}${cs.name}`, x + 88, y + 20, cw - 204);
       ctx.restore();
 
       if (cs.active) {
         ctx.save();
-        App.UI.roundRect(ctx, x + cw - 94, y + 8, 84, 22, 6);
+        App.UI.roundRect(ctx, x + cw - 104, y + 8, 94, 25, 6);
         ctx.fillStyle = '#15803d';
         ctx.fill();
         ctx.fillStyle = '#fef08a';
-        ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
+        ctx.font = 'bold 12px "PingFang SC", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`出战中 ${cs.depHit}/${cs.need}`, x + cw - 52, y + 19);
+        ctx.fillText(`出战中 ${cs.depHit}/${cs.need}`, x + cw - 57, y + 20.5);
         ctx.restore();
       } else if (cs.canAssemble) {
-        App.UI.drawButton(ctx, x + cw - 96, y + 7, 86, 24, '⚡一键上阵', {
-          r: 6, grad: ['#16a34a', '#15803d'], border: '#bbf7d0', fontSize: 10.5,
-        }, () => quickDeployGroup(cs.generals));
+        const btnY = y + 6;
+        const btnVisible = btnY + 28 > clipY && btnY < clipY + clipH;
+        App.UI.drawButton(ctx, x + cw - 106, btnY, 96, 28, '⚡一键上阵', {
+          r: 6, grad: ['#16a34a', '#15803d'], border: '#bbf7d0', fontSize: 12,
+        }, btnVisible ? () => quickDeployGroup(cs.generals) : null);
       } else {
         ctx.save();
         ctx.textAlign = 'right';
         ctx.fillStyle = '#9a3412';
-        ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-        ctx.fillText(`已募 ${cs.ownHit}/${cs.need}`, x + cw - 12, y + 22);
+        ctx.font = 'bold 12px "PingFang SC", sans-serif';
+        ctx.fillText(`已募 ${cs.ownHit}/${cs.need}`, x + cw - 14, y + 23);
         ctx.restore();
       }
 
@@ -560,13 +667,13 @@
       (cs.generals || []).forEach((gid, gi) => {
         const gCfg = C.GENERALS[gid];
         if (!gCfg) return;
-        const gx = x + 12 + gi * 66;
+        const gx = x + 12 + gi * 70;
         const gy = y + 36;
         const isDep = depSet.has(gid);
         const isOwn = usableSet.has(gid);
         ctx.save();
         if (!isOwn) ctx.globalAlpha = 0.42;
-        App.Portraits.drawGeneralPortrait(ctx, gid, gx, gy, 42, {
+        App.Portraits.drawGeneralPortrait(ctx, gid, gx, gy, 46, {
           radius: 7,
           border: isDep ? '#4ade80' : (isOwn ? '#f59e0b' : '#78716c'),
           lineWidth: isDep ? 2.2 : 1.4,
@@ -575,8 +682,8 @@
         ctx.save();
         ctx.textAlign = 'center';
         ctx.fillStyle = cs.active ? (isDep ? '#86efac' : '#fde68a') : (isOwn ? '#451a03' : '#78716c');
-        ctx.font = 'bold 9.8px "PingFang SC", sans-serif';
-        ctx.fillText(gCfg.name, gx + 21, gy + 54, 62);
+        ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+        ctx.fillText(gCfg.name, gx + 23, gy + 58, 66);
         ctx.restore();
       });
 
@@ -584,36 +691,43 @@
       ctx.save();
       ctx.textAlign = 'left';
       ctx.fillStyle = cs.active ? '#fef3c7' : '#57301a';
-      ctx.font = '10.6px "PingFang SC", sans-serif';
-      App.UI.drawWrappedText(ctx, cs.desc || '', x + 12, y + 109, cw - 24, 15.5, 'left');
+      ctx.font = '12px "PingFang SC", sans-serif';
+      App.UI.drawWrappedText(ctx, cs.desc || '', x + 12, y + 114, cw - 24, 17, 'left');
       ctx.restore();
-    });
+    }
+    ctx.restore();
 
-    if (totalPages > 1) {
-      App.UI.drawButton(ctx, W / 2 - 130, 490, 76, 28, '◀ 上一页', {
-        r: 7, grad: ['#78350f', '#451a03'], border: '#d4a34b', fontSize: 11, disabled: comboPage <= 0,
-      }, () => { if (comboPage > 0) comboPage--; });
+    if (comboMaxScrollY > 0) {
+      const trackX = PR - 12;
+      const trackY = clipY + 4;
+      const trackH = clipH - 8;
+      const thumbH = Math.max(30, Math.round((clipH / totalH) * trackH));
+      const thumbY = trackY + Math.round((comboScrollY / comboMaxScrollY) * (trackH - thumbH));
       ctx.save();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#451a03';
-      ctx.font = 'bold 12px "PingFang SC", sans-serif';
-      ctx.fillText(`第 ${comboPage + 1} / ${totalPages} 页（共 ${list.length} 式合击无双）`, W / 2, 508);
+      ctx.fillStyle = 'rgba(92, 44, 22, 0.22)';
+      App.UI.roundRect(ctx, trackX, trackY, 5, trackH, 2.5);
+      ctx.fill();
+      ctx.fillStyle = '#9a3412';
+      App.UI.roundRect(ctx, trackX, thumbY, 5, thumbH, 2.5);
+      ctx.fill();
       ctx.restore();
-      App.UI.drawButton(ctx, W / 2 + 54, 490, 76, 28, '下一页 ▶', {
-        r: 7, grad: ['#78350f', '#451a03'], border: '#d4a34b', fontSize: 11, disabled: comboPage >= totalPages - 1,
-      }, () => { if (comboPage < totalPages - 1) comboPage++; });
     }
   }
 
   function render(ctx) {
     const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
+    const safe = App.UI.getSafeInsets ? App.UI.getSafeInsets() : { panelLeft: 12, panelRight: W - 12 };
+    const PX = safe.panelLeft;
+    const PR = safe.panelRight;
+    const PW = PR - PX;
+
     ctx.fillStyle = '#c8ad78';
     App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
-    App.UI.drawPanel(ctx, 22, 58, W - 44, 474, { r: 14, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
-    App.UI.drawPanel(ctx, 32, 66, W - 64, 42, { r: 10, bg: '#451a03', border: '#d4a34b', lineWidth: 1.8 });
-    App.UI.drawCloseButton(ctx, W - 70, 71, 32, () => App.Main.goScene('map'));
+    App.UI.drawPanel(ctx, PX, 56, PW, H - 62, { r: 12, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2 });
+    App.UI.drawPanel(ctx, PX + 8, 64, PW - 16, 44, { r: 10, bg: '#451a03', border: '#d4a34b', lineWidth: 1.8 });
+    App.UI.drawCloseButton(ctx, PR - 48, 69, 34, () => App.Main.goScene('map'));
 
     const topTabs = [
       { id: 'bonds', label: '📜 宿命将星谱' },
@@ -621,27 +735,29 @@
       { id: 'symbols', label: '☯ 四象流派谱' },
       { id: 'resonance', label: '⚑ 阵营共鸣' },
     ];
-    const tabWidth = (W - 226) / topTabs.length;
+    const goRosterW = 118;
+    const tabAreaW = PW - 24 - goRosterW - 48;
+    const tabWidth = tabAreaW / topTabs.length;
     topTabs.forEach((t, i) => {
       const on = tab === t.id;
-      App.UI.drawButton(ctx, 40 + i * tabWidth, 72, tabWidth - 6, 30, t.label, {
+      App.UI.drawButton(ctx, PX + 16 + i * tabWidth, 69, tabWidth - 8, 34, t.label, {
         r: 7,
         grad: on ? ['#d97706', '#92400e'] : ['#5c2c16', '#3b1d0e'],
         border: on ? '#fef08a' : '#a16207',
-        fontSize: 11.8,
+        fontSize: 13.5,
       }, () => { tab = t.id; });
     });
 
-    App.UI.drawButton(ctx, W - 186, 72, 106, 30, '前往名将营 ▶', {
-      r: 7, grad: ['#0369a1', '#0c4a6e'], border: '#bae6fd', fontSize: 11.5,
+    App.UI.drawButton(ctx, PR - 56 - goRosterW, 69, goRosterW, 34, '前往名将营 ▶', {
+      r: 7, grad: ['#0369a1', '#0c4a6e'], border: '#bae6fd', fontSize: 13,
     }, () => App.Main.goScene('roster'));
 
-    if (tab === 'combos') drawCombosTab(ctx, W);
-    else if (tab === 'symbols') drawFourSymbolsTab(ctx, W);
-    else if (tab === 'resonance') drawResonanceTab(ctx, W);
-    else drawBondsTab(ctx, W);
+    if (tab === 'combos') drawCombosTab(ctx, PX, PR, PW, H);
+    else if (tab === 'symbols') drawFourSymbolsTab(ctx, PX, PR, PW);
+    else if (tab === 'resonance') drawResonanceTab(ctx, PX, PR, PW);
+    else drawBondsTab(ctx, PX, PR, PW, H);
   }
 
   App.Scenes = App.Scenes || {};
-  App.Scenes.bond = { enter, render };
+  App.Scenes.bond = { enter, render, onDrag };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

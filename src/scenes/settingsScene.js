@@ -382,8 +382,9 @@
     App.UI.drawButton(ctx, pCardX + halfBtnW + 8, bodyY + 112, halfBtnW, 36, '复制主公 ID', {
       r: 8, grad: ['#6b381b', '#43200d'], border: '#d4a34b', fontSize: 12.5,
     }, () => {
-      App.Platform.copyText(String(pf.playerId || ''));
-      App.UI.showToast('主公 ID 已复制：' + (pf.playerId || '-'), '#fde68a');
+      App.Platform.copyText(String(pf.playerId || ''), () => {
+        App.UI.showToast('主公 ID 已复制：' + pf.playerId, '#fde68a');
+      });
     });
 
     App.UI.drawButton(ctx, pCardX, bodyY + 158, pCardW, 42, isInBattle ? '上报战局异常反馈' : '意见反馈 · 问题建议', {
@@ -406,7 +407,11 @@
       }, () => App.Compliance.openDoc('privacy'));
     }
 
-    if (!App.Platform.isWechat && !isInBattle && App.API && App.API.logoutAccount) {
+    if (App.Platform.isWechat && !isInBattle && App.Compliance) {
+      App.UI.drawButton(ctx, pCardX, bodyY + 308, pCardW, 36, '撤回本地授权', {
+        r: 8, bg: '#7f1d1d', border: '#fca5a5', fontSize: 12.5,
+      }, App.Compliance.confirmRevoke);
+    } else if (!App.Platform.isWechat && !isInBattle && App.API && App.API.logoutAccount) {
       App.UI.drawButton(ctx, pCardX, bodyY + 308, pCardW, 36, '退出登录', {
         r: 8, grad: ['#991b1b', '#6b1414'], border: '#fca5a5', fontSize: 12.5,
       }, () => {

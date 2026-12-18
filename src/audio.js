@@ -62,6 +62,12 @@
   let bgmPausedForResult = false;
   let stepIndex = 0;
   let nextNoteTime = 0;
+  let battleMusic = null;
+  let battlePlaying = false;
+  let cueBuffer = null;
+  let cueLoading = false;
+  let cueLoadFailed = false;
+  let pendingCue = null;
   // 记录各场景曲目播放进度：从商城/名将营返回首页大地图时无缝续播长卷，不会每次重头只听前几秒！
   const themeStepMemory = {};
 
@@ -176,28 +182,7 @@
       drumSoft: true,
     },
 
-    // 2. 城池开战对局：A羽古战曲（64步四段式激昂战歌 142 BPM）
-    battle: {
-      bpm: 142,
-      leadVoice: 'pipa',
-      arpVoice: 'pipa',
-      lead: [
-        69, 69, 72, 74, 76, -1, 79, 76,  74, 72, 69, 72, 74, -1, 69, 0,
-        76, 76, 79, 81, 84, -1, 81, 79,  76, 74, 72, 74, 76, -1, -1, 0,
-        81, -1, 79, 76, 74, 76, 79, 76,  72, -1, 74, 76, 69, -1, 67, 0,
-        69, 72, 74, 76, 79, 81, 79, 76,  74, 76, 72, 69, 69, -1, -1, 0,
-      ],
-      arp: [
-        57, 64, 57, 64, 60, 67, 60, 67,  62, 69, 62, 69, 55, 62, 57, 64,
-        57, 64, 69, 64, 60, 67, 72, 67,  62, 69, 74, 69, 64, 71, 76, 71,
-        53, 60, 65, 60, 55, 62, 67, 62,  57, 64, 69, 64, 52, 59, 64, 59,
-        57, 64, 69, 64, 55, 62, 67, 62,  53, 60, 55, 62, 57, 64, 69, 57,
-      ],
-      horn: [57, 0, 0, 0, 0, 0, 0, 0, 62, 0, 0, 0, 55, 0, 0, 0],
-      drum: [3, 0, 1, 2, 3, 0, 2, 1, 3, 1, 2, 0, 3, 2, 3, 1],
-    },
-
-    // 3. 四象神兽副本/秘境BOSS战：E角太古神威（64步史诗四段 136 BPM）
+    // 3. 四象神兽副本大厅
     beast: {
       bpm: 136,
       leadVoice: 'pipa',
@@ -219,7 +204,7 @@
       drum: [3, 2, 0, 2, 3, 0, 2, 2, 3, 2, 1, 2, 3, 3, 2, 1],
     },
 
-    // 4. 演武场PK：G徵群雄争锋（64步竞技昂扬战曲 138 BPM）
+    // 4. 演武场大厅
     arena: {
       bpm: 138,
       leadVoice: 'pipa',
@@ -340,6 +325,7 @@
 
   function resumeAfterInterruption() {
     appInterrupted = false;
+    syncBattleMusic();
     if (muted || !actx) return;
     if (actx.state !== 'running' && actx.resume) {
       try {
@@ -385,7 +371,10 @@
           wx.onTouchEnd(wxUnlock);
         }
         if (typeof wx.onAudioInterruptionBegin === 'function') {
-          wx.onAudioInterruptionBegin(() => { appInterrupted = true; });
+          wx.onAudioInterruptionBegin(() => {
+            appInterrupted = true;
+            syncBattleMusic();
+          });
         }
         if (typeof wx.onAudioInterruptionEnd === 'function') {
           wx.onAudioInterruptionEnd(resumeAfterInterruption);
@@ -395,6 +384,7 @@
         App.Platform.onVisibilityChange((visible) => {
           if (!visible) {
             appInterrupted = true;
+            syncBattleMusic();
             if (actx && actx.state === 'running' && actx.suspend) {
               try { const p = actx.suspend(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
             }
@@ -408,13 +398,11 @@
 
   function ensureContext() {
     if (actx) return actx;
-    const Ctx =
-      (typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)) ||
-      (typeof wx !== 'undefined' && wx.createWebAudioContext ? wx.createWebAudioContext : null);
-    if (!Ctx) return null;
+    const Ctx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if (!Ctx && (typeof wx === 'undefined' || typeof wx.createWebAudioContext !== 'function')) return null;
 
     try {
-      actx = new Ctx();
+      actx = Ctx ? new Ctx() : wx.createWebAudioContext();
       masterGain = actx.createGain();
       masterGain.gain.value = muted ? 0 : 0.78;
 
@@ -476,6 +464,7 @@
 
   function unlock() {
     if (!hasUserActivation()) return;
+    if (currentTheme === 'battle' && !battlePlaying) syncBattleMusic();
     const ctx = ensureContext();
     if (!ctx) return;
     if (ctx.state !== 'running' && ctx.resume) {
@@ -502,6 +491,7 @@
 
   function applyAudioGains() {
     muted = !!userSettings.muted;
+    syncBattleMusic();
     if (!actx && !hasUserActivation()) return;
     if (muted && !actx) return;
     const ctx = ensureContext();
@@ -825,6 +815,117 @@
     }
   }
 
+  // 长曲交给平台循环播放，避免常驻整首立体声 PCM。
+  function syncBattleMusic(rewind = false) {
+    const enabled = currentTheme === 'battle' && !bgmPausedForResult && !muted &&
+      !appInterrupted && userSettings.bgmEnabled && userSettings.bgmVolume > 0.01;
+    try {
+      if (battleMusic && rewind) {
+        if (battleMusic.stop) battleMusic.stop();
+        else {
+          battleMusic.pause();
+          battleMusic.currentTime = 0;
+        }
+        battlePlaying = false;
+      }
+      if (!enabled) {
+        if (battlePlaying) battleMusic.pause();
+        battlePlaying = false;
+        return;
+      }
+      if (!battleMusic) {
+        if (typeof wx !== 'undefined' && wx.createInnerAudioContext) {
+          battleMusic = wx.createInnerAudioContext();
+          if (battleMusic.onError) battleMusic.onError(() => { battlePlaying = false; });
+        } else if (typeof Audio !== 'undefined') {
+          battleMusic = new Audio();
+        } else return;
+        battleMusic.loop = true;
+        const resBase = (App.API && App.API.RES_BASE ? String(App.API.RES_BASE).replace(/\/+$/, '') : 'https://res.xlike.cn');
+        battleMusic.src = `${resBase}/res/sounds/pozhen.mp3`;
+      }
+      battleMusic.volume = 0.42 * userSettings.bgmVolume;
+      if (battlePlaying) return;
+      battlePlaying = true;
+      const playing = battleMusic.play();
+      if (playing && playing.catch) playing.catch(() => { battlePlaying = false; });
+    } catch (e) {
+      battlePlaying = false;
+    }
+  }
+
+  // [起点秒数, 片段长度, 相对音量] 与 music/score.cjs 中的提示音时间线对应。
+  const battleCues = {
+    battle_start: [0, 0.93, 0.82],
+    sword_hit: [1, 0.43, 0.45],
+    spear_thrust: [1.5, 0.42, 0.49],
+    bow_shoot: [2, 0.42, 0.46],
+    fan_cast: [2.5, 0.69, 0.53],
+    ultimate: [3.5, 1.42, 0.78],
+    disaster: [5, 1.41, 0.75],
+    victory: [6.5, 2.46, 0.95],
+    defeat: [9, 1.96, 0.91],
+    draw: [11, 0.97, 0.82],
+  };
+
+  function playCue(name) {
+    const [offset, duration, volume] = battleCues[name];
+    const src = actx.createBufferSource();
+    const g = actx.createGain();
+    const t = actx.currentTime + 0.005;
+    src.buffer = cueBuffer;
+    g.gain.setValueAtTime(volume, t);
+    g.gain.setValueAtTime(volume, t + duration - 0.05);
+    g.gain.linearRampToValueAtTime(0, t + duration);
+    src.connect(g);
+    g.connect(sfxGain);
+    autoDisconnect(src, [g]);
+    src.start(t, offset, duration);
+  }
+
+  function loadCues() {
+    if (cueLoading || cueLoadFailed || cueBuffer || !actx || !actx.decodeAudioData || !userSettings.sfxEnabled || muted) return;
+    const resBase = (App.API && App.API.RES_BASE ? String(App.API.RES_BASE).replace(/\/+$/, '') : 'https://res.xlike.cn');
+    const remoteUrl = `${resBase}/res/sounds/pozhen-cues.mp3`;
+    cueLoading = true;
+    const fail = () => {
+      cueLoading = false;
+      cueLoadFailed = true;
+      pendingCue = null;
+    };
+    const ready = buffer => {
+      if (!cueLoading) return;
+      cueLoading = false;
+      cueBuffer = buffer;
+      const cue = pendingCue;
+      pendingCue = null;
+      if (cue && cue.until > Date.now() && !appInterrupted && !muted && userSettings.sfxEnabled) {
+        playCue(cue.name);
+      }
+    };
+    const decode = bytes => {
+      try {
+        const result = actx.decodeAudioData(bytes, ready, fail);
+        if (result && result.then) result.then(ready, fail);
+      } catch (e) { fail(); }
+    };
+    try {
+      if (typeof wx !== 'undefined' && typeof wx.request === 'function') {
+        wx.request({
+          url: remoteUrl,
+          responseType: 'arraybuffer',
+          success: res => {
+            if (res && res.statusCode === 200 && res.data) decode(res.data);
+            else fail();
+          },
+          fail,
+        });
+      } else if (typeof fetch === 'function') {
+        fetch(remoteUrl).then(res => res.arrayBuffer()).then(decode, fail);
+      } else fail();
+    } catch (e) { fail(); }
+  }
+
   // ================= 实时调度 BGM 长卷步进器 =================
 
   // 计算当前音符后续有多少个连音延音格 (-1)，让洞箫与长弦真正拉出悠长气息！
@@ -920,6 +1021,7 @@
   }
 
   function update() {
+    if (currentTheme === 'battle') return;
     if (muted || !userSettings.bgmEnabled || userSettings.bgmVolume <= 0.01 || bgmPausedForResult || appInterrupted || !actx) return;
     if (actx.state === 'running' && !unlocked) unlocked = true;
     if (!unlocked || actx.state !== 'running') return;
@@ -937,12 +1039,15 @@
     }
   }
 
-  function setSceneBGM(sceneName, params) {
+  function setSceneBGM(sceneName) {
     bgmPausedForResult = false;
+    pendingCue = null;
+    cueLoadFailed = false;
+    if (sceneName === 'battle') sfxLastTime.attack = 0;
+    if (sceneName === 'battleLoading' || sceneName === 'duel' || sceneName === 'battle') loadCues();
     let target = 'map';
     if (sceneName === 'battle') {
-      const m = params && params.mode;
-      target = m === 'beast' ? 'beast' : (m === 'arena' ? 'arena' : 'battle');
+      target = 'battle';
     } else if (sceneName === 'wheel') {
       target = 'wheel';
     } else if (sceneName === 'arena') {
@@ -957,11 +1062,12 @@
       target = 'map';
     }
 
-    if (target !== currentTheme) {
+    if (target !== currentTheme || sceneName === 'battle') {
       themeStepMemory[currentTheme] = stepIndex;
       currentTheme = target;
+      syncBattleMusic(true);
       // 战斗场景从起拍鼓点开始；首页大地图与营帐长曲从上次离开的乐章平滑续播！
-      stepIndex = (target === 'battle' || target === 'beast' || target === 'arena')
+      stepIndex = (sceneName === 'battle' || target === 'beast' || target === 'arena')
         ? 0
         : (themeStepMemory[target] || 0);
       if (actx) {
@@ -996,6 +1102,16 @@
   }
 
   function playSfx(name, extra) {
+    const basicAttack = name === 'spear_thrust' || name === 'sword_hit' || name === 'bow_shoot' || name === 'fan_cast';
+    // 单独关闭动作音效时也要响应开战与结算。
+    if (name === 'victory' || name === 'defeat' || name === 'draw') {
+      bgmPausedForResult = true;
+      pendingCue = null;
+      syncBattleMusic(true);
+    } else if (name === 'battle_start') {
+      bgmPausedForResult = false;
+      syncBattleMusic();
+    }
     if (muted || !userSettings.sfxEnabled || userSettings.sfxVolume <= 0.01 || appInterrupted) return;
     if (!actx && !hasUserActivation()) return;
     const ctx = ensureContext();
@@ -1011,10 +1127,32 @@
     }
 
     const nowMs = Date.now();
+    if (basicAttack && currentTheme === 'battle') {
+      if (bgmPausedForResult || nowMs - (sfxLastTime.attack || 0) < 175) return;
+      sfxLastTime.attack = nowMs;
+    }
     const minGap = SFX_THROTTLE_MS[name] || 0;
     if (minGap > 0 && nowMs - (sfxLastTime[name] || 0) < minGap) return;
     sfxLastTime[name] = nowMs;
 
+    if (currentTheme === 'battle' && battleCues[name]) {
+      if (bgmPausedForResult && !['victory', 'defeat', 'draw'].includes(name)) return;
+      if (cueBuffer) {
+        playCue(name);
+        return;
+      }
+      loadCues();
+      if (cueLoading) {
+        if (name === 'battle_start' || bgmPausedForResult) {
+          pendingCue = { name, until: nowMs + (bgmPausedForResult ? 800 : 300) };
+        }
+        return;
+      }
+      if (cueBuffer) {
+        playCue(name);
+        return;
+      }
+    }
     const t = ctx.currentTime + 0.005;
 
     switch (name) {
@@ -1035,7 +1173,6 @@
       }
 
       case 'battle_start': {
-        bgmPausedForResult = false;
         voiceDrum(3, t, false, sfxGain);
         voiceDrum(3, t + 0.22, false, sfxGain);
         voiceDrum(3, t + 0.44, false, sfxGain);
@@ -1155,7 +1292,6 @@
       }
 
       case 'victory': {
-        bgmPausedForResult = true;
         voiceDrum(3, t, false, sfxGain);
         voiceDrum(3, t + 0.18, false, sfxGain);
         voiceWarHorn(midiToFreq(62), t + 0.05, 0.65, 0.22, sfxGain);
@@ -1167,7 +1303,6 @@
       }
 
       case 'defeat': {
-        bgmPausedForResult = true;
         voiceChime(midiToFreq(48), t, 1.6, 0.28, sfxGain);
         voiceChime(midiToFreq(55), t + 0.02, 1.4, 0.18, sfxGain);
         playNoiseSweep(t, 0.75, 650, 180, 0.18, 1.2);

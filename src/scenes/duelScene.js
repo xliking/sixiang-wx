@@ -4,17 +4,66 @@
   const gold = '#fef08a', ink = '#281d16', teal = '#5eead4', red = '#fca5a5';
   const WORLD_W = 1800;
   const TIER_LIST = [
-    { name: '校尉', min: 0 },
-    { name: '都尉', min: 900 },
-    { name: '中郎将', min: 1100 },
-    { name: '大将军', min: 1300 },
-    { name: '天下无双', min: 1500 },
+    { name: '校尉', min: 0, accent: '#d97706', bg: '#452411', text: '#fde68a' },
+    { name: '都尉', min: 1500, accent: '#14b8a6', bg: '#133834', text: '#99f6e4' },
+    { name: '中郎将', min: 3000, accent: '#a855f7', bg: '#301a47', text: '#e9d5ff' },
+    { name: '大将军', min: 4500, accent: '#f59e0b', bg: '#4a1c10', text: '#fef08a' },
+    { name: '天下无双', min: 6000, accent: '#ef4444', bg: '#4c1010', text: '#fecaca' },
   ];
+
+  function resolveRank(s) {
+    const rating = Math.max(0, Number(s && s.rating) || 0);
+    const tierIdx = Math.min(TIER_LIST.length - 1, Math.floor(rating / 1500));
+    const tierInfo = TIER_LIST[tierIdx];
+    const offset = rating - tierIdx * 1500;
+    const divIdx = Math.min(2, Math.floor(offset / 500));
+    const divLabels = ['III', 'II', 'I'];
+    const divisionLabel = (s && s.divisionLabel) || divLabels[divIdx];
+    const stars = (s && s.stars) || (offset >= 1500 ? 5 : Math.min(5, Math.floor((offset % 500) / 100) + 1));
+    const starProgress = s && typeof s.starProgress === 'number'
+      ? s.starProgress
+      : (rating >= 7500 ? 100 : (rating % 100));
+    const labelText = (s && s.label) || `${tierInfo.name}${divisionLabel}·${stars}星`;
+    return {
+      rating,
+      tierIdx,
+      tierInfo,
+      tier: (s && s.tier) || tierInfo.name,
+      divisionLabel,
+      stars,
+      starProgress,
+      starNeed: (s && s.starNeed) || 100,
+      label: labelText,
+      wins: Number(s && s.wins) || 0,
+      draws: Number(s && s.draws) || 0,
+      losses: Number(s && s.losses) || 0,
+    };
+  }
 
   let live, socket, heartbeat, retry, status, last, session = 0;
   let menu, attempts, previous, updated, camera = 60, focus = null, siege = false, autoMode = false;
   let lastMmRect = null;
+  let friendTab = 'friends'; // 'friends' | 'requests'
+  let friendPage = 0;
+  let friendSearch = null;   // { keyword, list }
+  let friendPollTimer = null;
+  let confirmRemoveFriend = null; // { playerId, nickname }
+  let duelHistory = [];
+  let historyModal = false;
+  let historyPage = 0;
+  let historyFilter = 'all'; // all | win | loss | friendly
+  let historyScrollY = 0;
+  let historyMaxScrollY = 0;
   const skillFxs = new Map();
+
+  async function refreshHistory() {
+    if (!App.API || !App.API.get) return;
+    const res = await App.API.get('/api/duel/history');
+    if (res && res.ok && Array.isArray(res.list)) {
+      duelHistory = res.list;
+      if (App.Main && App.Main.markDirty) App.Main.markDirty(300);
+    }
+  }
 
   function send(op, index) {
     if (!socket || !live) return;
@@ -29,11 +78,15 @@
     session++;
     clearTimeout(retry);
     clearInterval(heartbeat);
+    if (friendPollTimer) { clearInterval(friendPollTimer); friendPollTimer = null; }
     if (socket) {
       try { socket.close(); } catch (_) {}
     }
     socket = live = null;
     menu = '';
+    friendSearch = null;
+    confirmRemoveFriend = null;
+    historyModal = false;
     lastMmRect = null;
     skillFxs.clear();
   }
@@ -66,15 +119,32 @@
       const receive = event => {
         if (token !== session) return;
         const next = JSON.parse(event.data);
-        if (next.battle && (!live || !live.battle || live.battle.id !== next.battle.id)) {
+        const lastBattle = live && live.battle;
+        const newBattle = next.battle && (!lastBattle || lastBattle.id !== next.battle.id);
+        if (newBattle) {
           menu = '';
           camera = 60;
           focus = null;
           siege = autoMode = false;
           previous = new Map();
           skillFxs.clear();
-        } else if (next.battle && live && live.battle) {
-          previous = new Map(live.battle.units.map(u => [u.uid, u]));
+        } else if (next.battle && lastBattle) {
+          previous = new Map(lastBattle.units.map(u => [u.uid, u]));
+        }
+        if (App.Audio) {
+          const b = next.battle;
+          if (!b && lastBattle) {
+            App.Audio.setSceneBGM('duel');
+          } else if (b && b.winner >= 0) {
+            if (newBattle || lastBattle.winner < 0) {
+              App.Audio.playSfx(b.winner === 2 ? 'draw' : (b.winner === next.side ? 'victory' : 'defeat'));
+            }
+          } else if (newBattle) {
+            App.Audio.setSceneBGM('battle', { mode: 'duel' });
+            App.Audio.playSfx('battle_start');
+          } else if (b && b.units.some(u => previous.has(u.uid) && previous.get(u.uid).hp > u.hp)) {
+            App.Audio.playSfx('sword_hit');
+          }
         }
         updated = Date.now();
         live = next;
@@ -105,7 +175,34 @@
   function enter() {
     leave();
     attempts = 0;
+    friendTab = 'friends';
+    friendPage = 0;
+    historyModal = false;
+    historyPage = 0;
+    historyFilter = 'all';
+    historyScrollY = 0;
+    if (App.API && App.API.refreshFriends) App.API.refreshFriends();
+    refreshHistory();
+    friendPollTimer = setInterval(() => {
+      if (!live || !live.battle) {
+        if (App.API && App.API.refreshFriends) App.API.refreshFriends();
+      }
+    }, 20000);
     connect();
+  }
+
+  function openFriendSearch() {
+    App.Platform.promptText('输入要添加的主公 ID（如 100001）或主公名称：', async (txt) => {
+      const kw = String(txt || '').trim();
+      if (!kw) return;
+      const res = await App.API.searchPlayers(kw);
+      if (!res || !res.ok) {
+        UI.showToast((res && res.msg) || '搜索失败', '#f87171');
+        return;
+      }
+      friendSearch = { keyword: kw, list: res.list || [] };
+      if (App.Main && App.Main.markDirty) App.Main.markDirty(400);
+    }, { placeholder: '主公 ID 或名称', maxLength: 20 });
   }
 
   function clampCamera(val) {
@@ -124,6 +221,12 @@
   }
 
   function onDrag(dx, dy, x, y) {
+    if (historyModal && (!live || !live.battle)) {
+      if (historyMaxScrollY > 0) {
+        historyScrollY = Math.max(0, Math.min(historyMaxScrollY, historyScrollY - dy));
+      }
+      return;
+    }
     if (!live || !live.battle || menu || live.battle.winner >= 0) return;
     if (lastMmRect && x >= lastMmRect.x - 6 && x <= lastMmRect.x + lastMmRect.w + 6
       && y >= lastMmRect.y - 6 && y <= lastMmRect.y + lastMmRect.h + 6) {
@@ -176,7 +279,88 @@
     ctx.restore();
   }
 
-  // ==================== 1. 群雄逐鹿匹配大厅（与演武场/名将营统一的国风卷轴风格） ====================
+  function drawStar(ctx, cx, cy, r, filled) {
+    ctx.save();
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a1 = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+      const a2 = a1 + Math.PI / 5;
+      const x1 = cx + Math.cos(a1) * r;
+      const y1 = cy + Math.sin(a1) * r;
+      const x2 = cx + Math.cos(a2) * (r * 0.44);
+      const y2 = cy + Math.sin(a2) * (r * 0.44);
+      if (i === 0) ctx.moveTo(x1, y1);
+      else ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y2);
+    }
+    ctx.closePath();
+    if (filled) {
+      const g = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
+      g.addColorStop(0, '#fef08a');
+      g.addColorStop(1, '#d97706');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = '#fffbeb';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(255, 245, 220, 0.14)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(212, 163, 75, 0.4)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawTierCrest(ctx, cx, cy, r, rk) {
+    ctx.save();
+    // 六边形古风段位军印
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 3;
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    const g = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
+    g.addColorStop(0, rk.tierInfo.bg);
+    g.addColorStop(1, '#140905');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = rk.tierInfo.accent;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // 内圈细金线
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 3;
+      const px = cx + Math.cos(a) * (r - 5);
+      const py = cy + Math.sin(a) * (r - 5);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = rk.tierInfo.text;
+    ctx.font = `bold ${rk.tier.length >= 4 ? 12 : 14}px "PingFang SC", serif`;
+    ctx.fillText(rk.tier, cx, cy - 6, r * 1.65);
+
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 12px "Georgia", serif';
+    ctx.fillText(rk.divisionLabel, cx, cy + 12);
+    ctx.restore();
+  }
+
+  // ==================== 1. 群雄逐鹿大厅（三国沙场烽烟 + 紧凑双栏 + 好友约战） ====================
   function lobby(ctx, time) {
     const W = App.Platform.LOGICAL_W;
     const H = App.Platform.LOGICAL_H;
@@ -185,252 +369,862 @@
       : { panelLeft: 14, panelRight: W - 14, panelW: W - 28, centerX: W / 2 };
     const PL = safe.panelLeft, PW = safe.panelW, CX = safe.centerX;
 
-    // 统一背景与顶部导航栏（‹ 返回 | 群雄逐鹿）
-    ctx.fillStyle = '#c8ad78';
+    // 1. 全屏三国沙场烽烟背景 + 暗金深赭渐变遮罩
+    ctx.fillStyle = '#1b0f0a';
     App.Platform.fillScreen(ctx);
+    const bgImg = App.Assets && (App.Assets.get('bg_battle_chibi') || App.Assets.get('bg_battle') || App.Assets.get('bg_map'));
+    if (bgImg && bgImg.width) {
+      ctx.save();
+      const vp = App.Platform.getViewport ? App.Platform.getViewport() : { left: 0, top: 0, width: W, height: H };
+      const sc = Math.max(vp.width / bgImg.width, vp.height / bgImg.height);
+      const dw = bgImg.width * sc, dh = bgImg.height * sc;
+      ctx.globalAlpha = 0.42;
+      ctx.drawImage(bgImg, vp.left + (vp.width - dw) / 2, vp.top + (vp.height - dh) / 2, dw, dh);
+      const ov = ctx.createLinearGradient(0, 0, 0, H);
+      ov.addColorStop(0, 'rgba(20, 10, 6, 0.72)');
+      ov.addColorStop(0.5, 'rgba(28, 14, 8, 0.56)');
+      ov.addColorStop(1, 'rgba(15, 7, 4, 0.84)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = ov;
+      ctx.fillRect(vp.left, vp.top, vp.width, vp.height);
+      ctx.restore();
+    }
+
     App.Scenes.map.drawTopBar(ctx);
 
-    // 主卷轴面板
-    const panelY = 58, panelH = 472;
-    UI.drawPanel(ctx, PL, panelY, PW, panelH, { r: 12, bg: '#f4e6c4', border: '#7c4a21', lineWidth: 2.2 });
+    // 独立全屏【对战历史战报】子页面（替代弹窗）
+    if (historyModal && live) {
+      drawHistoryPage(ctx, safe, resolveRank(live.score));
+      return;
+    }
 
-    // 顶部暗檀木横幅
-    const hdrX = PL + 12, hdrY = panelY + 10, hdrW = PW - 24, hdrH = 48;
-    UI.drawWoodHeader(ctx, hdrX, hdrY, hdrW, hdrH);
-
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 17px "PingFang SC", serif';
-    ctx.fillText('群雄逐鹿 · 实时真人对战', hdrX + 16, hdrY + 17);
-    ctx.fillStyle = '#e7d5b5';
-    ctx.font = '11px "PingFang SC", sans-serif';
-    ctx.fillText('实时公平对阵 · 统一属性 · 限时 180 秒 · 任意一方离线即判负', hdrX + 16, hdrY + 35);
-    ctx.restore();
+    const topY = 58;
+    const totalH = 472;
 
     if (!live) {
-      // 连接中 / 断开重连卡片
-      const boxW = Math.min(440, PW - 60), boxH = 170;
-      const bx = Math.round(CX - boxW / 2), by = panelY + 146;
-      UI.drawPanel(ctx, bx, by, boxW, boxH, { r: 12, bg: '#faf0d7', border: '#b45309', lineWidth: 1.5 });
-      label(ctx, status || '正在连接战场…', CX, by + 62, 18, '#5c2c16', boxW - 32);
+      const boxW = Math.min(440, PW - 60), boxH = 180;
+      const bx = Math.round(CX - boxW / 2), by = topY + 140;
+      UI.drawPanel(ctx, bx, by, boxW, boxH, { r: 12, bg: 'rgba(38, 19, 11, 0.94)', border: '#d4a34b', lineWidth: 1.8 });
+      label(ctx, status || '正在连接群雄逐鹿战场…', CX, by + 66, 17, '#fef08a', boxW - 32);
       if (status && !status.endsWith('…')) {
-        UI.drawButton(ctx, Math.round(CX - 76), by + 104, 152, 38, '重新连接', {
+        UI.drawButton(ctx, Math.round(CX - 78), by + 110, 156, 38, '重新连接', {
           r: 9, grad: ['#c86d19', '#85420e'], border: '#fef08a', fontSize: 14,
         }, enter);
       }
       return;
     }
 
-    const s = live.score || { tier: '校尉', rating: 1000, wins: 0, draws: 0, losses: 0 };
+    const rk = resolveRank(live.score);
+    const colGap = 12;
+    const leftW = Math.round((PW - colGap) * 0.59);
+    const rightW = PW - colGap - leftW;
+    const leftX = PL;
+    const rightX = PL + leftW + colGap;
 
-    // 顶部横幅右侧：段位积分牌 + 战绩统计
+    // -------------------- 左栏上：主公段位荣耀军旗卡 --------------------
+    const rankH = 124;
     ctx.save();
-    const badgeW = 248, badgeH = 34;
-    const badgeX = hdrX + hdrW - badgeW - 10, badgeY = hdrY + 7;
-    UI.roundRect(ctx, badgeX, badgeY, badgeW, badgeH, 17);
-    ctx.fillStyle = 'rgba(15, 36, 34, 0.72)';
+    UI.roundRect(ctx, leftX, topY, leftW, rankH, 12);
+    const rg = ctx.createLinearGradient(leftX, topY, leftX + leftW, topY + rankH);
+    rg.addColorStop(0, 'rgba(58, 26, 13, 0.93)');
+    rg.addColorStop(0.6, 'rgba(36, 16, 9, 0.93)');
+    rg.addColorStop(1, 'rgba(24, 11, 7, 0.95)');
+    ctx.fillStyle = rg;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(94, 234, 212, 0.65)';
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = rk.tierInfo.accent;
+    ctx.lineWidth = 1.8;
     ctx.stroke();
 
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#5eead4';
-    ctx.font = 'bold 13.5px "PingFang SC", sans-serif';
-    ctx.fillText(`${s.tier} · ${s.rating}分`, badgeX + 14, badgeY + badgeH / 2 + 0.5, 118);
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#fde68a';
-    ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
-    ctx.fillText(`${s.wins}胜 ${s.draws}平 ${s.losses}负`, badgeX + badgeW - 14, badgeY + badgeH / 2 + 0.5, 110);
+    // 顶部鎏金装饰细线
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.16)';
+    ctx.fillRect(leftX + 12, topY + 3, leftW - 24, 1.5);
     ctx.restore();
 
-    // 中部：五将出战阵容展台卡片
-    const lineX = PL + 14, lineY = hdrY + hdrH + 10, lineW = PW - 28, lineH = 160;
-    UI.drawPanel(ctx, lineX, lineY, lineW, lineH, { r: 10, bg: '#faf0d7', border: '#c49856', lineWidth: 1.4 });
+    // 段位六边形军印
+    drawTierCrest(ctx, leftX + 54, topY + 62, 38, rk);
 
+    // 段位名 + 5颗金星 + 进度条
+    const infoX = leftX + 106;
+    const infoW = leftW - 248;
     ctx.save();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#5c2c16';
-    ctx.font = 'bold 13px "PingFang SC", serif';
-    const depCount = (live.heroes || []).filter((id) => id && App.Config.GENERALS[id]).length;
-    ctx.fillText(`出战阵容（${depCount}/5将）`, lineX + 14, lineY + 20);
-    ctx.fillStyle = '#92400e';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 20px "PingFang SC", serif';
+    ctx.fillText(rk.label, infoX, topY + 28, infoW + 10);
+
+    ctx.fillStyle = '#d6b685';
     ctx.font = '11px "PingFang SC", sans-serif';
-    ctx.fillText('按实际出战阵容进场，可在名将营或排兵布阵调整上阵人数', lineX + 138, lineY + 20);
+    ctx.fillText(`当前战绩积分 ${rk.rating} 分`, infoX, topY + 50, infoW + 10);
+
+    // 5 颗星槽
+    for (let i = 0; i < 5; i++) {
+      drawStar(ctx, infoX + 10 + i * 24, topY + 74, 9.5, i < rk.stars);
+    }
+
+    // 升星进度条
+    const barW = Math.max(120, infoW - 6);
+    const barY = topY + 96;
+    UI.roundRect(ctx, infoX, barY, barW, 12, 6);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(212, 163, 75, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    const pct = Math.max(0, Math.min(1, rk.starProgress / Math.max(1, rk.starNeed)));
+    if (pct > 0) {
+      UI.roundRect(ctx, infoX + 1, barY + 1, Math.max(8, (barW - 2) * pct), 10, 5);
+      const bgGrad = ctx.createLinearGradient(infoX, barY, infoX + barW, barY);
+      bgGrad.addColorStop(0, rk.tierInfo.accent);
+      bgGrad.addColorStop(1, '#fef08a');
+      ctx.fillStyle = bgGrad;
+      ctx.fill();
+    }
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fde68a';
+    ctx.font = 'bold 9.5px "PingFang SC", sans-serif';
+    ctx.fillText(`${rk.starProgress}/${rk.starNeed} 升星`, infoX + barW, barY - 8);
+    ctx.restore();
+
+    // 右侧战绩统计与神兽徽章
+    const statW = 128;
+    const statX = leftX + leftW - statW - 10;
+    const totalGames = rk.wins + rk.draws + rk.losses;
+    const winRate = totalGames > 0 ? Math.round((rk.wins / totalGames) * 100) : 0;
+    ctx.save();
+    UI.roundRect(ctx, statX, topY + 12, statW, 66, 9);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(212, 163, 75, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#d6b685';
+    ctx.font = '10.5px "PingFang SC", sans-serif';
+    ctx.fillText('赛季战绩', statX + statW / 2, topY + 26);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 13px "PingFang SC", sans-serif';
+    ctx.fillText(`${rk.wins}胜 ${rk.draws}平 ${rk.losses}负`, statX + statW / 2, topY + 46, statW - 8);
+    ctx.fillStyle = '#5eead4';
+    ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
+    ctx.fillText(`胜率 ${winRate}%`, statX + statW / 2, topY + 65);
     ctx.restore();
 
     const lobbyBeast = live.beast && App.Config.BEASTS && App.Config.BEASTS[live.beast];
+    ctx.save();
+    UI.roundRect(ctx, statX, topY + 84, statW, 28, 8);
+    ctx.fillStyle = lobbyBeast ? 'rgba(15, 36, 48, 0.85)' : 'rgba(255,255,255,0.06)';
+    ctx.fill();
+    ctx.strokeStyle = lobbyBeast ? (lobbyBeast.glow || '#38bdf8') : 'rgba(212,163,75,0.28)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
     if (lobbyBeast) {
-      const bTagW = 148, bTagH = 24;
-      const bTagX = lineX + lineW - bTagW - 12, bTagY = lineY + 8;
-      ctx.save();
-      UI.roundRect(ctx, bTagX, bTagY, bTagW, bTagH, 12);
-      ctx.fillStyle = 'rgba(15, 36, 48, 0.85)';
-      ctx.fill();
-      ctx.strokeStyle = lobbyBeast.glow || '#38bdf8';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      App.Portraits.drawBeastPortrait(ctx, live.beast, bTagX + 4, bTagY + 3, 18, { radius: 4, lineWidth: 0.8 });
+      App.Portraits.drawBeastPortrait(ctx, live.beast, statX + 5, topY + 88, 20, { radius: 4, lineWidth: 0.8 });
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fef08a';
       ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-      ctx.fillText(`神兽 · ${lobbyBeast.name}`, bTagX + 27, bTagY + bTagH / 2 + 0.5, bTagW - 34);
-      ctx.restore();
+      ctx.fillText(`护阵·${lobbyBeast.name}`, statX + 30, topY + 98.5, statW - 35);
+    } else {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#a8a29e';
+      ctx.font = '10px "PingFang SC", sans-serif';
+      ctx.fillText('未配置守护神兽', statX + statW / 2, topY + 98.5);
     }
+    ctx.restore();
 
-    // 五将卡片均分居中
-    const cardW = Math.min(136, Math.floor((lineW - 28 - 4 * 14) / 5));
-    const cardH = 114;
-    const cardGap = Math.min(20, Math.floor((lineW - 28 - cardW * 5) / 4));
-    const totalCardsW = cardW * 5 + cardGap * 4;
-    const cardStartX = lineX + Math.round((lineW - totalCardsW) / 2);
-    const cardY = lineY + 34;
+    // -------------------- 左栏中：五将点将台 --------------------
+    const lineY = topY + rankH + 10;
+    const lineH = 224;
+    ctx.save();
+    UI.roundRect(ctx, leftX, lineY, leftW, lineH, 12);
+    ctx.fillStyle = 'rgba(36, 19, 11, 0.90)';
+    ctx.fill();
+    ctx.strokeStyle = '#b4823c';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // 标题栏
+    const depCount = (live.heroes || []).filter((id) => id && App.Config.GENERALS[id]).length;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 14px "PingFang SC", serif';
+    const titleStr = `⚔ 出战点将台（${depCount}/5将）`;
+    ctx.fillText(titleStr, leftX + 14, lineY + 22);
+    const titleW = ctx.measureText(titleStr).width;
+    ctx.fillStyle = '#cbb38a';
+    ctx.font = '10px "PingFang SC", sans-serif';
+    ctx.fillText('公平属性 · 限时180秒', leftX + 22 + titleW, lineY + 22, Math.max(80, leftW - 156 - titleW));
+    ctx.restore();
+
+    UI.drawButton(ctx, leftX + leftW - 122, lineY + 5, 110, 32, '调整阵容', {
+      r: 8, grad: ['#8f491b', '#52260c'], border: '#facc15', fontSize: 13.5,
+    }, () => App.Main.goScene('roster'));
+
+    const cardGap = 8;
+    const cardW = Math.floor((leftW - 24 - cardGap * 4) / 5);
+    const cardH = 168;
+    const cardStartX = leftX + Math.round((leftW - (cardW * 5 + cardGap * 4)) / 2);
+    const cardY = lineY + 42;
 
     for (let i = 0; i < 5; i++) {
       const hid = live.heroes && live.heroes[i];
       const hero = hid && App.Config.GENERALS[hid];
       const cx = cardStartX + i * (cardW + cardGap);
       if (hero) {
-        UI.drawPanel(ctx, cx, cardY, cardW, cardH, {
-          r: 9, bg: '#3b1e0e', border: '#d4a34b', lineWidth: 1.6,
-        });
-        const pSz = 68;
+        const rar = hero.rarity || 'A';
+        const rarColor = rar === 'SSS' ? '#f43f5e' : (rar === 'SS' ? '#f59e0b' : (rar === 'S' ? '#a855f7' : '#38bdf8'));
+        ctx.save();
+        UI.roundRect(ctx, cx, cardY, cardW, cardH, 9);
+        const cg = ctx.createLinearGradient(cx, cardY, cx, cardY + cardH);
+        cg.addColorStop(0, '#4a2512');
+        cg.addColorStop(1, '#200f07');
+        ctx.fillStyle = cg;
+        ctx.fill();
+        ctx.strokeStyle = i === 0 ? '#fde047' : rarColor;
+        ctx.lineWidth = i === 0 ? 1.8 : 1.3;
+        ctx.stroke();
+
+        // 顶部阵位小标
+        UI.roundRect(ctx, cx + 6, cardY + 6, cardW - 12, 18, 5);
+        ctx.fillStyle = i === 0 ? 'rgba(217, 119, 6, 0.35)' : 'rgba(0, 0, 0, 0.35)';
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = i === 0 ? '#fef08a' : '#d6b685';
+        ctx.font = 'bold 10px "PingFang SC", sans-serif';
+        ctx.fillText(i === 0 ? '★ 主将' : `阵位 ${i + 1}`, cx + cardW / 2, cardY + 15.5);
+        ctx.restore();
+
+        const pSz = Math.min(cardW - 16, 80);
         const px = cx + Math.round((cardW - pSz) / 2);
-        drawGeneralPortraitOrSeal(ctx, hid, px, cardY + 8, pSz, 0);
+        drawGeneralPortraitOrSeal(ctx, hid, px, cardY + 29, pSz, 0);
 
         ctx.save();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#fef08a';
-        ctx.font = 'bold 12px "PingFang SC", sans-serif';
-        ctx.fillText(hero.name, cx + cardW / 2, cardY + 90, cardW - 10);
-        ctx.fillStyle = '#d6b685';
-        ctx.font = '9.5px "PingFang SC", sans-serif';
-        ctx.fillText(i === 0 ? '主将' : `阵位 ${i + 1}`, cx + cardW / 2, cardY + 105);
+        ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
+        ctx.fillText(hero.name, cx + cardW / 2, cardY + 125, cardW - 8);
+
+        // 品阶标签
+        UI.roundRect(ctx, cx + Math.round((cardW - 44) / 2), cardY + 140, 44, 18, 9);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.fill();
+        ctx.strokeStyle = rarColor;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = rarColor;
+        ctx.font = 'bold 10px "PingFang SC", sans-serif';
+        ctx.fillText(rar, cx + cardW / 2, cardY + 149.5);
         ctx.restore();
       } else {
-        UI.drawPanel(ctx, cx, cardY, cardW, cardH, {
-          r: 9, bg: 'rgba(120, 82, 38, 0.14)', border: '#c4a472', lineWidth: 1.2,
-        });
         ctx.save();
+        UI.roundRect(ctx, cx, cardY, cardW, cardH, 9);
+        ctx.fillStyle = 'rgba(255, 235, 200, 0.05)';
+        ctx.fill();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = 'rgba(212, 163, 75, 0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.setLineDash([]);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#92400e';
-        ctx.font = 'bold 12px "PingFang SC", sans-serif';
-        ctx.fillText(`空阵位 ${i + 1}`, cx + cardW / 2, cardY + 48);
-        ctx.fillStyle = '#a16207';
-        ctx.font = '10px "PingFang SC", sans-serif';
-        ctx.fillText('未上阵', cx + cardW / 2, cardY + 68);
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.55)';
+        ctx.font = 'bold 24px sans-serif';
+        ctx.fillText('+', cx + cardW / 2, cardY + 68);
+        ctx.fillStyle = '#cbb38a';
+        ctx.font = 'bold 11px "PingFang SC", sans-serif';
+        ctx.fillText(`空阵位 ${i + 1}`, cx + cardW / 2, cardY + 100);
+        ctx.fillStyle = '#a89070';
+        ctx.font = '9.5px "PingFang SC", sans-serif';
+        ctx.fillText('点击去布阵', cx + cardW / 2, cardY + 120);
         ctx.restore();
+        UI.addHit(cx, cardY, cardW, cardH, () => App.Main.goScene('roster'));
       }
     }
 
-    // 模式选择区 / 匹配等待区
-    const modeY = lineY + lineH + 12;
-    const modeH = 158;
-    if (live.queue) {
-      const qW = Math.min(540, lineW);
-      const qX = Math.round(CX - qW / 2);
-      UI.drawPanel(ctx, qX, modeY, qW, modeH, { r: 12, bg: '#2c180c', border: '#d4a34b', lineWidth: 1.8 });
+    // -------------------- 左栏下：快速匹配 & 段位排位 --------------------
+    const modeY = lineY + lineH + 10;
+    const modeH = totalH - rankH - lineH - 20; // 104px
+    ctx.save();
+    UI.roundRect(ctx, leftX, modeY, leftW, modeH, 12);
+    ctx.fillStyle = 'rgba(34, 17, 10, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = '#c48d3b';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
 
+    if (live.outgoingInvite) {
+      const inv = live.outgoingInvite;
       const dots = '.'.repeat(1 + (Math.floor((time || Date.now() / 1000) * 2.5) % 3));
-      const modeTitle = live.queue === 'quick' ? '快速匹配中' : `排位赛匹配中（±${live.range} 分）`;
-      label(ctx, modeTitle + dots, CX, modeY + 42, 19, '#5eead4', qW - 32);
-      label(ctx, `正在搜寻实时真人对手 · 已等待 ${live.seconds} 秒`, CX, modeY + 76, 13, '#fde68a', qW - 32);
-
-      UI.drawButton(ctx, Math.round(CX - 82), modeY + 102, 164, 38, '取消匹配', {
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#5eead4';
+      ctx.font = 'bold 15.5px "PingFang SC", serif';
+      ctx.fillText(inv.accepted ? '好友已应战，正在进入战场' + dots : `正在等待【${inv.toName}】应战${dots}`,
+        leftX + 18, modeY + 36, leftW - 180);
+      ctx.fillStyle = '#fde68a';
+      ctx.font = '12px "PingFang SC", sans-serif';
+      ctx.fillText(`好友切磋不计排位分 · 剩余 ${inv.leftSec} 秒`, leftX + 18, modeY + 68, leftW - 180);
+      ctx.restore();
+      if (!inv.accepted) {
+        UI.drawButton(ctx, leftX + leftW - 144, modeY + 32, 126, 40, '取消邀战', {
+          r: 9, grad: ['#b91c1c', '#7f1d1d'], border: '#fef08a', fontSize: 13.5,
+        }, () => {
+          App.API.cancelDuelInvite(inv.id).then((r) => {
+            if (r && r.msg) UI.showToast(r.msg, '#fbbf24');
+          });
+        });
+      }
+    } else if (live.queue) {
+      const dots = '.'.repeat(1 + (Math.floor((time || Date.now() / 1000) * 2.5) % 3));
+      const modeTitle = live.queue === 'quick' ? '快速匹配中' : `排位匹配中（±${live.range}分）`;
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#5eead4';
+      ctx.font = 'bold 16.5px "PingFang SC", serif';
+      ctx.fillText(modeTitle + dots, leftX + 18, modeY + 36, leftW - 180);
+      ctx.fillStyle = '#fde68a';
+      ctx.font = '12px "PingFang SC", sans-serif';
+      ctx.fillText(`正在搜寻实时真人对手 · 已等待 ${live.seconds} 秒`, leftX + 18, modeY + 68, leftW - 180);
+      ctx.restore();
+      UI.drawButton(ctx, leftX + leftW - 144, modeY + 32, 126, 40, '取消匹配', {
         r: 9, grad: ['#b91c1c', '#7f1d1d'], border: '#fef08a', fontSize: 13.5,
       }, () => send('cancel'));
     } else {
-      const mGap = 18;
-      const mW = Math.min(360, Math.floor((lineW - mGap) / 2));
-      const mStartX = Math.round(CX - (mW * 2 + mGap) / 2);
+      const mGap = 12;
+      const mW = Math.floor((leftW - 24 - mGap) / 2);
+      const mH = modeH - 18;
+      const mY = modeY + 9;
 
-      const drawModeCard = (mx, title, sub, badge, btnText, theme, cb) => {
-        UI.drawPanel(ctx, mx, modeY, mW, modeH, {
-          r: 12, bg: theme.bg, border: theme.border, lineWidth: 1.8,
-        });
-        // 顶部细金饰条
+      const drawWideMode = (mx, title, sub, btnText, theme, cb) => {
         ctx.save();
-        UI.roundRect(ctx, mx + 12, modeY + 12, 68, 20, 10);
-        ctx.fillStyle = theme.tagBg;
+        UI.roundRect(ctx, mx, mY, mW, mH, 10);
+        const mg = ctx.createLinearGradient(mx, mY, mx, mY + mH);
+        mg.addColorStop(0, theme.bgTop);
+        mg.addColorStop(1, theme.bgBot);
+        ctx.fillStyle = mg;
         ctx.fill();
-        ctx.fillStyle = theme.tagCol;
-        ctx.font = 'bold 10px "PingFang SC", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(badge, mx + 46, modeY + 22.5);
+        ctx.strokeStyle = theme.border;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
 
         ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
         ctx.fillStyle = '#fef08a';
-        ctx.font = 'bold 20px "PingFang SC", serif';
-        ctx.fillText(title, mx + 16, modeY + 56);
+        ctx.font = 'bold 16px "PingFang SC", serif';
+        ctx.fillText(title, mx + 14, mY + 28, mW - 118);
 
-        ctx.fillStyle = '#e7d5b5';
-        ctx.font = '12px "PingFang SC", sans-serif';
-        ctx.fillText(sub, mx + 16, modeY + 82, mW - 32);
+        ctx.fillStyle = theme.subCol;
+        ctx.font = '10.5px "PingFang SC", sans-serif';
+        ctx.fillText(sub, mx + 14, mY + 56, mW - 118);
         ctx.restore();
 
-        UI.drawButton(ctx, mx + 16, modeY + 104, mW - 32, 38, btnText, {
-          r: 9, grad: theme.btnGrad, border: '#fef08a', fontSize: 14,
+        UI.drawButton(ctx, mx + mW - 100, mY + Math.round((mH - 38) / 2), 88, 38, btnText, {
+          r: 8, grad: theme.btnGrad, border: '#fef08a', fontSize: 13,
         }, cb);
       };
 
-      drawModeCard(
-        mStartX,
+      drawWideMode(
+        leftX + 12,
         '⚔ 快速匹配',
-        '不限分差速开 · 胜负实时计分',
-        '快速开战',
-        '开始快速匹配',
-        { bg: '#163432', border: '#5eead4', tagBg: 'rgba(94, 234, 212, 0.18)', tagCol: '#99f6e4', btnGrad: ['#0f766e', '#115e59'] },
+        '不限分差速开 · 实时计分',
+        '开始匹配',
+        { bgTop: '#16413e', bgBot: '#0d2624', border: '#5eead4', subCol: '#99f6e4', btnGrad: ['#0f766e', '#115e59'] },
         () => send('quick')
       );
-
-      drawModeCard(
-        mStartX + mW + mGap,
-        '🏆 排位赛',
-        '按段位积分匹配 · 胜负实时升降分',
-        '积分冲榜',
-        '立即征战排位',
-        { bg: '#3e1811', border: '#f59e0b', tagBg: 'rgba(250, 204, 21, 0.20)', tagCol: '#fef08a', btnGrad: ['#c85a17', '#8c2d0b'] },
+      drawWideMode(
+        leftX + 12 + mW + mGap,
+        '🏆 段位排位',
+        '同段冲星 · 问鼎天下无双',
+        '立即排位',
+        { bgTop: '#4c1e12', bgBot: '#290e08', border: '#f59e0b', subCol: '#fde68a', btnGrad: ['#c85a17', '#8c2d0b'] },
         () => send('ranked')
       );
     }
 
-    // 底部段位阶梯条（高亮当前段位）
-    const tierY = modeY + modeH + 12;
-    const tierH = 54;
-    UI.drawPanel(ctx, lineX, tierY, lineW, tierH, { r: 9, bg: '#ead8b2', border: '#b48a54', lineWidth: 1.2 });
+    // -------------------- 右栏上：对战历史记录 --------------------
+    const histH = 168;
+    ctx.save();
+    UI.roundRect(ctx, rightX, topY, rightW, histH, 12);
+    ctx.fillStyle = 'rgba(34, 17, 10, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = '#c48d3b';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
 
-    const stepW = Math.floor((lineW - 24) / TIER_LIST.length);
-    TIER_LIST.forEach((tr, idx) => {
-      const tx = lineX + 12 + idx * stepW;
-      const isCur = s.tier === tr.name;
-      const unlocked = (s.rating || 0) >= tr.min;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 13.5px "PingFang SC", serif';
+    ctx.fillText('📜 对战历史', rightX + 12, topY + 21);
+    ctx.restore();
+
+    if (duelHistory.length > 0) {
+      UI.drawButton(ctx, rightX + rightW - 92, topY + 8, 82, 26, `全部(${duelHistory.length})`, {
+        r: 7, grad: ['#5c3218', '#381c0c'], border: '#d4a34b', fontSize: 11,
+      }, () => { historyModal = true; historyFilter = 'all'; historyScrollY = 0; refreshHistory(); });
+    } else {
+      UI.drawButton(ctx, rightX + rightW - 64, topY + 8, 54, 26, '刷新', {
+        r: 7, grad: ['#3b2619', '#26170f'], border: '#855830', fontSize: 11,
+      }, refreshHistory);
+    }
+
+    const hListY = topY + 39;
+    if (!duelHistory.length) {
       ctx.save();
-      UI.roundRect(ctx, tx + 3, tierY + 7, stepW - 6, tierH - 14, 7);
-      ctx.fillStyle = isCur ? '#7c2d12' : (unlocked ? 'rgba(180, 120, 42, 0.18)' : 'rgba(120, 113, 108, 0.14)');
-      ctx.fill();
-      ctx.strokeStyle = isCur ? '#fde047' : (unlocked ? '#b48a54' : 'rgba(120, 113, 108, 0.35)');
-      ctx.lineWidth = isCur ? 1.8 : 1;
-      ctx.stroke();
-
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = isCur ? '#fef08a' : (unlocked ? '#451a03' : '#78716c');
-      ctx.font = 'bold 12px "PingFang SC", sans-serif';
-      ctx.fillText(tr.name, tx + stepW / 2, tierY + 21);
-      ctx.fillStyle = isCur ? '#fde68a' : '#92400e';
-      ctx.font = '10px "PingFang SC", sans-serif';
-      ctx.fillText(tr.min > 0 ? `${tr.min}分+` : '初始段位', tx + stepW / 2, tierY + 37);
+      ctx.fillStyle = '#cbb38a';
+      ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
+      ctx.fillText('暂无群雄逐鹿对战记录', rightX + rightW / 2, hListY + 46);
+      ctx.fillStyle = '#9c8468';
+      ctx.font = '10.5px "PingFang SC", sans-serif';
+      ctx.fillText('点击左下角快速匹配或排位赛开启首战', rightX + rightW / 2, hListY + 72, rightW - 24);
+      ctx.restore();
+    } else {
+      const hRowH = 36, hGap = 5;
+      duelHistory.slice(0, 3).forEach((rec, idx) => {
+        const ry = hListY + idx * (hRowH + hGap);
+        const isWin = rec.result === 'win';
+        const isDraw = rec.result === 'draw';
+        const badgeBg = isWin ? '#15803d' : (isDraw ? '#a16207' : '#991b1b');
+        const badgeTxt = isWin ? '胜' : (isDraw ? '平' : '负');
+        const deltaStr = rec.delta === 0 ? (isDraw ? '0分' : '切磋') : `${rec.delta > 0 ? '+' : ''}${rec.delta}分`;
+        const deltaCol = rec.delta > 0 ? '#4ade80' : (rec.delta < 0 ? '#fca5a5' : '#fde68a');
+
+        ctx.save();
+        UI.roundRect(ctx, rightX + 10, ry, rightW - 20, hRowH, 7);
+        ctx.fillStyle = 'rgba(255, 240, 210, 0.06)';
+        ctx.fill();
+        ctx.strokeStyle = isWin ? 'rgba(74, 222, 128, 0.25)' : (isDraw ? 'rgba(250, 204, 21, 0.22)' : 'rgba(248, 113, 113, 0.25)');
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // 胜/平/负角标
+        UI.roundRect(ctx, rightX + 16, ry + 7, 24, 22, 5);
+        ctx.fillStyle = badgeBg;
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+        ctx.fillText(badgeTxt, rightX + 28, ry + 18.5);
+
+        // 对手名号 + 时间
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fef08a';
+        ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+        ctx.fillText(`vs ${rec.opponentName || '神秘主公'}`, rightX + 48, ry + 13, rightW - 128);
+        ctx.fillStyle = '#a89070';
+        ctx.font = '9.5px "PingFang SC", sans-serif';
+        ctx.fillText(rec.time || '', rightX + 48, ry + 27, rightW - 128);
+
+        // 积分变动
+        ctx.textAlign = 'right';
+        ctx.fillStyle = deltaCol;
+        ctx.font = 'bold 12px "PingFang SC", sans-serif';
+        ctx.fillText(deltaStr, rightX + rightW - 18, ry + 18.5);
+        ctx.restore();
+      });
+    }
+
+    // -------------------- 右栏下：好友约战面板（纯好友，无聊天） --------------------
+    const frY = topY + histH + 10;
+    const frH = totalH - histH - 10; // 294px
+    ctx.save();
+    UI.roundRect(ctx, rightX, frY, rightW, frH, 12);
+    ctx.fillStyle = 'rgba(30, 16, 10, 0.93)';
+    ctx.fill();
+    ctx.strokeStyle = '#b4823c';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+
+    const friendsList = (App.API && App.API.getFriends) ? App.API.getFriends() : [];
+    const onlineCnt = friendsList.filter((f) => f.online).length;
+
+    // 顶部精简标题栏（已移除申请 / 加好友 / 删除按钮，仅保留好友约战）
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 13.5px "PingFang SC", serif';
+    ctx.fillText(`⚔ 好友约战（${onlineCnt}/${friendsList.length} 在线）`, rightX + 12, frY + 22);
+    ctx.fillStyle = 'rgba(212, 163, 75, 0.25)';
+    ctx.fillRect(rightX + 10, frY + 38, rightW - 20, 1);
+    ctx.restore();
+
+    // 列表内容区（每页 4 条）
+    const listY = frY + 46;
+    const rowH = 50;
+    const rowGap = 6;
+    const PAGE_SIZE = 4;
+    const curArr = friendsList;
+    const totalPages = Math.max(1, Math.ceil(curArr.length / PAGE_SIZE));
+    if (friendPage >= totalPages) friendPage = totalPages - 1;
+    const slice = curArr.slice(friendPage * PAGE_SIZE, friendPage * PAGE_SIZE + PAGE_SIZE);
+
+    if (slice.length === 0) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#cbb38a';
+      ctx.font = 'bold 13px "PingFang SC", sans-serif';
+      ctx.fillText('暂无好友', rightX + rightW / 2, listY + 86);
+      ctx.fillStyle = '#9c8468';
+      ctx.font = '11px "PingFang SC", sans-serif';
+      ctx.fillText(
+        '可在地图首页【好友】中添加好友后在此直接约战切磋',
+        rightX + rightW / 2, listY + 114, rightW - 24
+      );
+      ctx.restore();
+    } else {
+      slice.forEach((f, idx) => {
+        const ry = listY + idx * (rowH + rowGap);
+        ctx.save();
+        UI.roundRect(ctx, rightX + 10, ry, rightW - 20, rowH, 8);
+        ctx.fillStyle = 'rgba(255, 240, 210, 0.07)';
+        ctx.fill();
+        ctx.strokeStyle = f.online ? 'rgba(94, 234, 212, 0.35)' : 'rgba(212, 163, 75, 0.22)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // 在线状态圆点
+        ctx.beginPath();
+        ctx.arc(rightX + 24, ry + 18, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = f.online ? '#4ade80' : '#78716c';
+        ctx.fill();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fef08a';
+        ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
+        ctx.fillText(f.nickname || '主公', rightX + 35, ry + 18, rightW - 146);
+
+        ctx.fillStyle = '#cbb38a';
+        ctx.font = '10.5px "PingFang SC", sans-serif';
+        ctx.fillText(`${f.duelLabel || '校尉III·1星'} · Lv.${f.lordLevel || 1}`, rightX + 20, ry + 36, rightW - 134);
+        ctx.restore();
+
+        const canInvite = f.online && !f.inBattle && !live.queue && !live.outgoingInvite;
+        const btnLabel = f.inBattle ? '激战中' : (f.online ? '⚔ 邀战' : '离线');
+        UI.drawButton(ctx, rightX + rightW - 96, ry + 9, 80, 32, btnLabel, {
+          r: 7,
+          grad: canInvite ? ['#c85a17', '#8c2d0b'] : ['#44403c', '#292524'],
+          border: canInvite ? '#fef08a' : '#78716c',
+          fontSize: 12,
+          disabled: !canInvite,
+        }, () => {
+          if (!canInvite) return;
+          App.API.inviteFriendDuel(f.playerId).then((r) => {
+            if (!r || !r.ok) UI.showToast((r && r.msg) || '邀战失败', '#f87171');
+            else UI.showToast(r.msg || '已发出战书！', '#4ade80');
+          });
+        });
+      });
+    }
+
+    // 底部页码/提示栏
+    const footY = frY + frH - 26;
+    if (totalPages > 1) {
+      UI.drawButton(ctx, rightX + 12, footY - 2, 54, 22, '上一页', {
+        r: 6, grad: ['#4b2e19', '#2b180c'], border: '#b4823c', fontSize: 10, disabled: friendPage <= 0,
+      }, () => { if (friendPage > 0) friendPage--; });
+      label(ctx, `${friendPage + 1} / ${totalPages}`, rightX + rightW / 2, footY + 9, 11, '#fde68a', 80);
+      UI.drawButton(ctx, rightX + rightW - 66, footY - 2, 54, 22, '下一页', {
+        r: 6, grad: ['#4b2e19', '#2b180c'], border: '#b4823c', fontSize: 10, disabled: friendPage >= totalPages - 1,
+      }, () => { if (friendPage < totalPages - 1) friendPage++; });
+    } else {
+      const myPid = App.State && App.State.getProfile ? (App.State.getProfile().playerId || '') : '';
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#a89070';
+      ctx.font = '10.5px "PingFang SC", sans-serif';
+      ctx.fillText(myPid ? `我的主公 ID：${myPid} · 好友仅支持约战切磋` : '好友仅支持约战切磋（不支持聊天）', rightX + rightW / 2, footY + 9, rightW - 20);
+      ctx.restore();
+    }
+
+    // 搜索加好友弹窗
+    if (friendSearch) {
+      const m = drawModalFrame(ctx, `搜索主公：${friendSearch.keyword}`);
+      const list = friendSearch.list || [];
+      if (!list.length) {
+        label(ctx, '未找到匹配的玩家，请核对主公 ID 或名称', m.cx, m.my + 118, 14, '#5c2c16', m.mw - 40);
+      } else {
+        list.slice(0, 4).forEach((u, idx) => {
+          const uy = m.my + 56 + idx * 42;
+          ctx.save();
+          UI.roundRect(ctx, m.mx + 18, uy, m.mw - 36, 36, 7);
+          ctx.fillStyle = 'rgba(120, 74, 33, 0.14)';
+          ctx.fill();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#451a03';
+          ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
+          ctx.fillText(`${u.nickname}（ID:${u.playerId}）`, m.mx + 28, uy + 13, m.mw - 160);
+          ctx.fillStyle = '#92400e';
+          ctx.font = '10.5px "PingFang SC", sans-serif';
+          ctx.fillText(`${u.duelLabel || '校尉III·1星'} · Lv.${u.lordLevel || 1}`, m.mx + 28, uy + 27, m.mw - 160);
+          ctx.restore();
+
+          const disabled = u.relation !== 'none';
+          const text = u.relation === 'friend' ? '已是好友' : (u.relation === 'pending' ? '已申请' : '+ 加好友');
+          UI.drawButton(ctx, m.mx + m.mw - 102, uy + 5, 76, 26, text, {
+            r: 7,
+            grad: disabled ? ['#78716c', '#57534e'] : ['#0f766e', '#115e59'],
+            border: disabled ? '#d6d3d1' : '#99f6e4',
+            fontSize: 11,
+            disabled,
+          }, () => {
+            if (disabled) return;
+            App.API.sendFriendRequest(u.playerId).then((r) => {
+              UI.showToast((r && r.msg) || '申请失败', r && r.ok ? '#4ade80' : '#f87171');
+              if (r && r.ok) u.relation = 'pending';
+            });
+          });
+        });
+      }
+      UI.drawButton(ctx, m.cx - 150, m.my + 228, 136, 34, '重新搜索', {
+        r: 8, grad: ['#b45309', '#78350f'], border: '#fef08a', fontSize: 12.5,
+      }, openFriendSearch);
+      UI.drawButton(ctx, m.cx + 14, m.my + 228, 136, 34, '关闭', {
+        r: 8, grad: ['#574c43', '#3b322b'], border: '#d6be92', fontSize: 12.5,
+      }, () => { friendSearch = null; });
+    }
+
+    // 确认移除好友弹窗
+    if (confirmRemoveFriend) {
+      const target = confirmRemoveFriend;
+      const m = drawModalFrame(ctx, '移除好友');
+      label(ctx, `确定将【${target.nickname}】从好友列表移除吗？`, m.cx, m.my + 112, 15, '#5c2c16', m.mw - 40);
+      UI.drawButton(ctx, m.cx - 150, m.my + 186, 136, 36, '取消', {
+        r: 8, grad: ['#574c43', '#3b322b'], border: '#d6be92', fontSize: 13,
+      }, () => { confirmRemoveFriend = null; });
+      UI.drawButton(ctx, m.cx + 14, m.my + 186, 136, 36, '确认移除', {
+        r: 8, grad: ['#b91c1c', '#7f1d1d'], border: '#fef08a', fontSize: 13,
+      }, () => {
+        confirmRemoveFriend = null;
+        App.API.removeFriend(target.playerId).then((r) => {
+          UI.showToast((r && r.msg) || '移除失败', r && r.ok ? '#4ade80' : '#f87171');
+        });
+      });
+    }
+  }
+
+  // ==================== 1B. 独立全屏【对战历史战报】页面 ====================
+  function drawHistoryPage(ctx, safe, rk) {
+    const PX = safe.panelLeft;
+    const PR = safe.panelRight;
+    const PW = PR - PX;
+    const topY = 58;
+    const panelH = 474;
+
+    // 顶部战报导航横幅（带返回群雄逐鹿按钮）
+    UI.drawPanel(ctx, PX, topY, PW, 52, { r: 12, bg: 'rgba(46, 22, 11, 0.95)', border: '#d4a34b', lineWidth: 1.8 });
+    UI.drawButton(ctx, PX + 12, topY + 9, 138, 34, '‹ 返回群雄逐鹿', {
+      r: 8, grad: ['#7c3f18', '#4a230b'], border: '#fef08a', fontSize: 12.5,
+    }, () => { historyModal = false; });
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 17px "PingFang SC", serif';
+    ctx.fillText(`群雄逐鹿 · 对战历史战报（共 ${duelHistory.length} 场）`, PX + PW / 2, topY + 26);
+    ctx.restore();
+
+    UI.drawButton(ctx, PR - 104, topY + 9, 92, 34, '刷新战报', {
+      r: 8, grad: ['#0f766e', '#115e59'], border: '#99f6e4', fontSize: 12.5,
+    }, () => {
+      refreshHistory();
+      UI.showToast('战报已刷新', '#fde68a');
+    });
+
+    const bodyY = topY + 62;
+    const bodyH = panelH - 62;
+    const sideW = 244;
+    const listX = PX + sideW + 12;
+    const listW = PR - listX;
+
+    // 左侧：赛季战绩总览 + 大号筛选按钮
+    UI.drawPanel(ctx, PX, bodyY, sideW, bodyH, { r: 12, bg: 'rgba(34, 17, 10, 0.94)', border: '#b4823c', lineWidth: 1.6 });
+    drawTierCrest(ctx, PX + sideW / 2, bodyY + 46, 35, rk);
+
+    const totalGames = rk.wins + rk.draws + rk.losses;
+    const winRate = totalGames > 0 ? Math.round((rk.wins / totalGames) * 100) : 0;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 16.5px "PingFang SC", serif';
+    ctx.fillText(rk.label, PX + sideW / 2, bodyY + 96, sideW - 20);
+    ctx.fillStyle = '#d6b685';
+    ctx.font = '11.5px "PingFang SC", sans-serif';
+    ctx.fillText(`战绩积分 ${rk.rating} 分`, PX + sideW / 2, bodyY + 118);
+
+    UI.roundRect(ctx, PX + 14, bodyY + 132, sideW - 28, 56, 9);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(212, 163, 75, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 14px "PingFang SC", sans-serif';
+    ctx.fillText(`${rk.wins}胜  ${rk.draws}平  ${rk.losses}负`, PX + sideW / 2, bodyY + 151);
+    ctx.fillStyle = '#5eead4';
+    ctx.font = 'bold 12px "PingFang SC", sans-serif';
+    ctx.fillText(`总胜率 ${winRate}%`, PX + sideW / 2, bodyY + 174);
+    ctx.restore();
+
+    const filters = [
+      { id: 'all', label: '全部战报' },
+      { id: 'win', label: '胜利场次' },
+      { id: 'loss', label: '惜败场次' },
+      { id: 'friendly', label: '好友切磋' },
+    ];
+    filters.forEach((ft, idx) => {
+      const on = historyFilter === ft.id;
+      const fy = bodyY + 200 + idx * 51;
+      UI.drawButton(ctx, PX + 12, fy, sideW - 24, 44, ft.label, {
+        r: 9,
+        grad: on ? ['#c86d19', '#85420e'] : ['#26140c', '#1a0d07'],
+        border: on ? '#fef08a' : 'rgba(212, 163, 75, 0.42)',
+        color: on ? '#fffbeb' : '#e7d5b8',
+        fontSize: 15,
+      }, () => { historyFilter = ft.id; historyScrollY = 0; });
+    });
+
+    // 右侧：全高上下滚动战报列表
+    UI.drawPanel(ctx, listX, bodyY, listW, bodyH, { r: 12, bg: 'rgba(30, 15, 9, 0.94)', border: '#c48d3b', lineWidth: 1.6 });
+
+    const filtered = duelHistory.filter((rec) => {
+      if (historyFilter === 'win') return rec.result === 'win';
+      if (historyFilter === 'loss') return rec.result === 'loss' || rec.result === 'lose';
+      if (historyFilter === 'friendly') return rec.delta === 0 && rec.result !== 'draw';
+      return true;
+    });
+
+    if (!filtered.length) {
+      historyMaxScrollY = 0;
+      historyScrollY = 0;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#cbb38a';
+      ctx.font = 'bold 15px "PingFang SC", sans-serif';
+      ctx.fillText('当前筛选下暂无对战记录', listX + listW / 2, bodyY + bodyH / 2 - 10);
+      ctx.fillStyle = '#9c8468';
+      ctx.font = '12px "PingFang SC", sans-serif';
+      ctx.fillText('返回大厅参与快速匹配、排位赛或好友切磋即可生成战报', listX + listW / 2, bodyY + bodyH / 2 + 22);
+      ctx.restore();
+      return;
+    }
+
+    const clipX = listX + 10;
+    const clipY = bodyY + 10;
+    const clipW = listW - 26;
+    const clipH = bodyH - 20;
+    const rowH = 68;
+    const rowGap = 10;
+    const rowStep = rowH + rowGap;
+    const totalH = filtered.length * rowStep - rowGap + 4;
+    historyMaxScrollY = Math.max(0, totalH - clipH);
+    historyScrollY = Math.max(0, Math.min(historyMaxScrollY, historyScrollY));
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(clipX, clipY, clipW, clipH);
+    ctx.clip();
+
+    filtered.forEach((rec, idx) => {
+      const ry = Math.round(clipY + idx * rowStep - historyScrollY);
+      if (ry + rowH < clipY || ry > clipY + clipH) return;
+
+      const isWin = rec.result === 'win';
+      const isDraw = rec.result === 'draw';
+      const isFriendly = rec.delta === 0 && !isDraw;
+      const badgeBg = isWin ? '#15803d' : (isDraw ? '#a16207' : '#991b1b');
+      const badgeBorder = isWin ? '#4ade80' : (isDraw ? '#fde047' : '#f87171');
+      const badgeTxt = isWin ? '胜' : (isDraw ? '平' : '负');
+      const modeTag = isFriendly ? '好友切磋' : (isDraw ? '平局收场' : '排位 / 匹配');
+      const deltaStr = isFriendly ? '切磋不计分' : (isDraw ? '0 分' : `${rec.delta > 0 ? '+' : ''}${rec.delta} 分`);
+      const deltaCol = rec.delta > 0 ? '#4ade80' : (rec.delta < 0 ? '#fca5a5' : '#fde68a');
+
+      ctx.save();
+      UI.roundRect(ctx, clipX, ry, clipW, rowH, 10);
+      const cg = ctx.createLinearGradient(clipX, ry, clipX + clipW, ry);
+      cg.addColorStop(0, isWin ? 'rgba(20, 83, 45, 0.34)' : (isDraw ? 'rgba(120, 53, 15, 0.28)' : 'rgba(127, 29, 29, 0.32)'));
+      cg.addColorStop(1, 'rgba(255, 240, 210, 0.06)');
+      ctx.fillStyle = cg;
+      ctx.fill();
+      ctx.strokeStyle = isWin ? 'rgba(74, 222, 128, 0.42)' : (isDraw ? 'rgba(250, 204, 21, 0.35)' : 'rgba(248, 113, 113, 0.40)');
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+
+      // 左侧胜负印章
+      UI.roundRect(ctx, clipX + 12, ry + 12, 44, 44, 9);
+      ctx.fillStyle = badgeBg;
+      ctx.fill();
+      ctx.strokeStyle = badgeBorder;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fffbeb';
+      ctx.font = 'bold 18px "PingFang SC", serif';
+      ctx.fillText(badgeTxt, clipX + 34, ry + 34.5);
+
+      // 中间：对手名 + 模式标签 + 时间
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 15px "PingFang SC", sans-serif';
+      const oppStr = `vs ${rec.opponentName || '神秘主公'}`;
+      ctx.fillText(oppStr, clipX + 68, ry + 23, clipW - 240);
+
+      UI.roundRect(ctx, clipX + 68, ry + 40, 86, 20, 6);
+      ctx.fillStyle = isFriendly ? 'rgba(15, 118, 110, 0.55)' : 'rgba(146, 64, 14, 0.55)';
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = isFriendly ? '#99f6e4' : '#fde68a';
+      ctx.font = 'bold 10px "PingFang SC", sans-serif';
+      ctx.fillText(modeTag, clipX + 111, ry + 50.5);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#cbb38a';
+      ctx.font = '11px "PingFang SC", sans-serif';
+      ctx.fillText(rec.time || '', clipX + 164, ry + 50.5, clipW - 310);
+
+      // 右侧积分变动
+      ctx.textAlign = 'right';
+      ctx.fillStyle = deltaCol;
+      ctx.font = 'bold 16px "PingFang SC", sans-serif';
+      ctx.fillText(deltaStr, clipX + clipW - 18, ry + 34.5);
       ctx.restore();
     });
+    ctx.restore();
+
+    if (historyMaxScrollY > 0) {
+      const sbX = listX + listW - 10;
+      const thumbH = Math.max(32, Math.round((clipH / totalH) * clipH));
+      const thumbY = clipY + Math.round((historyScrollY / historyMaxScrollY) * (clipH - thumbH));
+      ctx.save();
+      UI.roundRect(ctx, sbX, clipY, 5, clipH, 2.5);
+      ctx.fillStyle = 'rgba(212, 163, 75, 0.20)';
+      ctx.fill();
+      UI.roundRect(ctx, sbX, thumbY, 5, thumbH, 2.5);
+      ctx.fillStyle = '#d97706';
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   // ==================== 2. 局内世界数据转换 ====================
@@ -952,14 +1746,18 @@
     if (b.winner >= 0) {
       const m = drawModalFrame(ctx, b.winner === 2 ? '旗鼓相当 · 平局' : (b.winner === live.side ? '凯旋大捷' : '败退而归'));
       const d = live.delta;
-      label(ctx, b.reason + '  ·  ' + (!live.saved ? '正在结算…' : `${live.score.tier} ${live.score.rating} 分（${d > 0 ? '+' : ''}${d}）`),
+      const rk = resolveRank(live.score);
+      const settleText = !live.saved
+        ? '正在结算…'
+        : (live.friendly ? '好友切磋 · 不计排位分' : `${rk.label} · ${rk.rating} 分（${d > 0 ? '+' : ''}${d}）`);
+      label(ctx, b.reason + '  ·  ' + settleText,
         m.cx, m.my + 92, 16, '#7c2d12', m.mw - 40);
       label(ctx, !live.available ? '对方已离开战场' : (live.again ? '已发出邀战，等待对方同意…' : (live.invited ? '对方邀你再来一局！' : '双方同意即可再来一局')),
         m.cx, m.my + 136, 13.5, '#5c2c16', m.mw - 40);
 
       UI.drawButton(ctx, m.cx - 178, m.my + 186, 166, 40, '返回大厅', {
         r: 9, grad: ['#574c43', '#3b322b'], border: '#d6be92', fontSize: 13.5, disabled: !live.saved,
-      }, () => send('leave'));
+      }, () => { send('leave'); setTimeout(refreshHistory, 350); });
       UI.drawButton(ctx, m.cx + 12, m.my + 186, 166, 40, '再来一局', {
         r: 9, grad: ['#c85a17', '#8c2d0b'], border: '#fef08a', fontSize: 13.5,
         disabled: !live.saved || !live.available || live.again,
@@ -990,5 +1788,5 @@
     ctx.restore();
   }
 
-  App.Scenes.duel = { enter, leave, render, onDrag };
+  App.Scenes.duel = { enter, leave, render, onDrag, isCombatActive: () => !!(live && live.battle) };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

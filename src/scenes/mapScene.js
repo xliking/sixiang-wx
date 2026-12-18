@@ -8,6 +8,41 @@
   let deployPage = 0;
   let selectedDeploySlot = -1;
   let inMapRender = false;
+  let showFriendModal = false;
+  let friendTab = 'friends'; // 'friends' | 'requests'
+  let friendScrollY = 0;
+  let friendMaxScrollY = 0;
+  let friendSearchModal = null; // { keyword, list }
+  let confirmRemoveFriend = null; // { playerId, nickname }
+
+  function openFriendModal() {
+    showFriendModal = true;
+    friendTab = 'friends';
+    friendScrollY = 0;
+    friendSearchModal = null;
+    confirmRemoveFriend = null;
+    if (App.API && App.API.refreshFriends) App.API.refreshFriends();
+  }
+
+  function openFriendSearchModal() {
+    App.Platform.promptText('输入要添加的主公 ID（如 100001）或主公名称：', async (txt) => {
+      const kw = String(txt || '').trim();
+      if (!kw) return;
+      const res = await App.API.searchPlayers(kw);
+      if (!res || !res.ok) {
+        App.UI.showToast((res && res.msg) || '搜索失败', '#f87171');
+        return;
+      }
+      friendSearchModal = { keyword: kw, list: res.list || [] };
+      if (App.Main && App.Main.markDirty) App.Main.markDirty(400);
+    }, { placeholder: '主公 ID 或名称', maxLength: 20 });
+  }
+
+  function onDrag(dx, dy) {
+    if (showFriendModal && !friendSearchModal && !confirmRemoveFriend && friendMaxScrollY > 0) {
+      friendScrollY = Math.max(0, Math.min(friendMaxScrollY, friendScrollY - dy));
+    }
+  }
 
   function openDeployModal() {
     showDeployModal = true;
@@ -25,6 +60,11 @@
     selectedOrder = targetOrder;
     sweepModal = null;
     showDeployModal = !!(params && params.openDeploy);
+    showFriendModal = !!(params && params.openFriends);
+    friendSearchModal = null;
+    confirmRemoveFriend = null;
+    friendScrollY = 0;
+    if (showFriendModal && App.API && App.API.refreshFriends) App.API.refreshFriends();
     deployFilterTroop = 'all';
     deployPage = 0;
     selectedDeploySlot = -1;
@@ -67,8 +107,9 @@
       App.Platform.promptText('请输入新的名号（2~8 个字）', (name) => App.State.rename(name));
     });
     App.UI.drawButton(ctx, x + 118, y + h - 54, 88, 38, '复制 ID', { r: 9, grad: ['#6b381b', '#43200d'], border: '#d4a34b', fontSize: 12.5 }, () => {
-      App.Platform.copyText(String(pf.playerId));
-      App.UI.showToast('ID 已复制：' + pf.playerId, '#fde68a');
+      App.Platform.copyText(String(pf.playerId || ''), () => {
+        App.UI.showToast('ID 已复制：' + pf.playerId, '#fde68a');
+      });
     });
     App.UI.drawButton(ctx, x + 214, y + h - 54, 88, 38, '意见反馈', { r: 9, grad: ['#9a3412', '#6b2110'], border: '#fde68a', fontSize: 12.5 }, () => {
       showProfile = false;
@@ -82,7 +123,7 @@
     roster: { title: '名将营', res: ['gold', 'ingot', 'soul'] },
     warehouse: { title: '军备仓库', res: ['gold', 'ingot', 'stamina'] },
     arena: { title: '演武场', res: ['gold', 'ingot', 'stamina'] },
-    duel: { title: '群雄逐鹿', back: 'arena', res: ['gold', 'ingot'] },
+    duel: { title: '群雄逐鹿', back: 'map', res: ['gold', 'ingot'] },
     beast: { title: '四象兽栏', res: ['gold', 'ingot', 'rope'] },
     beastDungeon: { title: '神兽副本', res: ['gold', 'ingot', 'rope'] },
     hire: { title: '聚贤佣馆', res: ['gold', 'ingot', 'soul'] },
@@ -162,35 +203,35 @@
       if (kind === 'gold') {
         App.UI.drawResCapsule(ctx, 'res_gold', x, y, w, h, `${st.gold}`, {
           color: '#fbbf24', border: 'rgba(251, 191, 36, 0.58)', glow: 'rgba(251, 191, 36, 0.35)',
-          fontSize: 10.5, plusBadge: adsOn, plusColor: '#d97706', onPlusClick: adsOn ? claimGoldAd : null,
+          fontSize: 11.5, plusBadge: adsOn, plusColor: '#d97706', onPlusClick: adsOn ? claimGoldAd : null,
         }, adsOn ? claimGoldAd : null);
       } else if (kind === 'ingot') {
         App.UI.drawResCapsule(ctx, 'res_ingot', x, y, w, h, `${st.ingot || 0}`, {
           color: '#fef08a', border: 'rgba(250, 204, 21, 0.68)', glow: 'rgba(245, 158, 11, 0.42)',
-          fontSize: 10.5, plusBadge: adsOn, plusColor: '#b45309', onPlusClick: adsOn ? openExchange : null,
+          fontSize: 11.5, plusBadge: adsOn, plusColor: '#b45309', onPlusClick: adsOn ? openExchange : null,
         }, openExchange);
       } else if (kind === 'soul') {
         App.UI.drawResCapsule(ctx, 'res_soul', x, y, w, h, `${st.soul}`, {
-          color: '#f0abfc', border: 'rgba(232, 121, 249, 0.55)', glow: 'rgba(217, 70, 239, 0.36)', fontSize: 10.5,
+          color: '#f0abfc', border: 'rgba(232, 121, 249, 0.55)', glow: 'rgba(217, 70, 239, 0.36)', fontSize: 11.5,
         }, () => App.Main.goScene('roster'));
       } else if (kind === 'stamina') {
         const staFull = st.stamina >= App.State.STAMINA_MAX;
         App.UI.drawResCapsule(ctx, 'res_stamina', x, y, w, h, `${st.stamina}/${App.State.STAMINA_MAX}`, {
           color: '#bbf7d0', border: 'rgba(74, 222, 128, 0.58)', glow: 'rgba(74, 222, 128, 0.35)',
-          fontSize: 10.5, ratio: Math.min(1, st.stamina / App.State.STAMINA_MAX), barColor: 'rgba(22, 163, 74, 0.42)',
+          fontSize: 11.5, ratio: Math.min(1, st.stamina / App.State.STAMINA_MAX), barColor: 'rgba(22, 163, 74, 0.42)',
           plusBadge: adsOn, plusColor: '#16a34a', plusDisabled: remainStaAds <= 0 || staFull,
           onPlusClick: adsOn ? claimStaminaAd : null,
         }, adsOn ? claimStaminaAd : null);
       } else if (kind === 'rope') {
         const ropeTxt = (st.goldRopes || 0) > 0 ? `索${st.ropes}·金${st.goldRopes}` : `缚索 ${st.ropes}`;
         App.UI.drawResCapsule(ctx, 'res_rope', x, y, w, h, ropeTxt, {
-          color: '#7dd3fc', border: 'rgba(56, 189, 248, 0.55)', glow: 'rgba(56, 189, 248, 0.36)', fontSize: 10,
+          color: '#7dd3fc', border: 'rgba(56, 189, 248, 0.55)', glow: 'rgba(56, 189, 248, 0.36)', fontSize: 11,
         }, () => App.Main.goScene('beastDungeon'));
       } else if (kind === 'power') {
         const maxDep = (App.Config.PARAMS && App.Config.PARAMS.maxDeploy) || 5;
         const heroPower = App.State.getDeployHeroPower ? App.State.getDeployHeroPower() : App.State.getTeamPower();
         App.UI.drawResCapsule(ctx, 'res_power', x, y, w, h, `战力 ${heroPower}`, {
-          color: '#fde047', border: 'rgba(250, 204, 21, 0.65)', glow: 'rgba(249, 115, 22, 0.40)', fontSize: 10.5,
+          color: '#fde047', border: 'rgba(250, 204, 21, 0.65)', glow: 'rgba(249, 115, 22, 0.40)', fontSize: 11.5,
         }, () => {
           if (inMapRender) openDeployModal();
           else App.Main.goScene('map', { openDeploy: true });
@@ -198,21 +239,22 @@
       }
     };
 
-    const RES_WIDTH = { gold: 98, ingot: 88, soul: 84, stamina: 106, rope: 94, power: 112 };
+    const RES_WIDTH = { gold: 146, ingot: 106, soul: 138, stamina: 116, rope: 128, power: 154 };
 
     // ==================== 模式 A：大地图主大厅（左上名片 + 铜钱/元宝/体力 + 居中关卡牌匾 + 战力） ====================
     if (inMapRender) {
-      const availW = Math.max(660, rightAnchor - barLeft);
-      const compact = availW < 860;
-      const gap = compact ? 6 : 8;
+      const mapRight = Math.min(safe.topBarRight || rightAnchor, rightAnchor + 36);
+      const availW = Math.max(700, mapRight - barLeft);
+      const compact = availW < 880;
+      const gap = compact ? 5 : 7;
       const cardGap = gap + 2;
-      const cardW = compact ? Math.max(164, Math.round(192 - (860 - availW) * 0.25)) : 192;
-      const goldW = compact ? 84 : RES_WIDTH.gold;
-      const ingotW = compact ? 76 : RES_WIDTH.ingot;
-      const staminaW = compact ? 94 : RES_WIDTH.stamina;
-      const powerW = compact ? 100 : RES_WIDTH.power;
+      const cardW = compact ? 156 : 168;
+      const goldW = compact ? 132 : 144;
+      const ingotW = compact ? 82 : 92;
+      const staminaW = compact ? 96 : 104;
+      const powerW = compact ? 140 : 154;
       const fixedW = cardW + cardGap + goldW + gap + ingotW + gap + staminaW + gap + gap + powerW;
-      const chapterW = Math.max(176, Math.min(260, availW - fixedW));
+      const chapterW = Math.max(200, Math.min(280, availW - fixedW));
 
       // 左上角半透明暗金主公名片
       const cardX = barLeft;
@@ -251,9 +293,9 @@
 
       // 左侧资源：铜钱、元宝
       let rx = cardX + cardW + cardGap;
-      drawMiniResource('gold', Math.round(rx), 15, goldW, 26);
+      drawMiniResource('gold', Math.round(rx), 12, goldW, 32);
       rx += goldW + gap;
-      drawMiniResource('ingot', Math.round(rx), 15, ingotW, 26);
+      drawMiniResource('ingot', Math.round(rx), 12, ingotW, 32);
       rx += ingotW + gap;
 
       // 中间：当前章节关卡牌匾
@@ -269,8 +311,8 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 13.5px "PingFang SC", serif';
-      ctx.fillText(`群英志 · ${chInfo.name}`, chCenterX, chY + chH / 2 + 0.5, chapterW - 22);
+      ctx.font = 'bold 12px "PingFang SC", serif';
+      ctx.fillText(`群英志 · ${chInfo.name}`, chCenterX, chY + chH / 2 + 0.5, chapterW - 18);
       ctx.restore();
 
       // 若翻阅到后续章节预览时，牌匾正下方提供一键【◀ 回当前战线】胶囊签
@@ -285,9 +327,9 @@
 
       rx += chapterW + gap;
       // 关卡牌匾右侧：体力、战力
-      drawMiniResource('stamina', Math.round(rx), 15, staminaW, 26);
+      drawMiniResource('stamina', Math.round(rx), 12, staminaW, 32);
       rx += staminaW + gap;
-      drawMiniResource('power', Math.round(rx), 15, powerW, 26);
+      drawMiniResource('power', Math.round(rx), 12, powerW, 32);
       return;
     }
 
@@ -353,13 +395,13 @@
       App.Main.goScene(backTarget);
     });
 
-    // 4. 右侧：仅显示与当前子页面相关的 2~3 个精简货币胶囊（右对齐避开微信胶囊与「更多游戏」）
+    // 4. 右侧：仅显示与当前子页面相关的 2~3 个精简货币胶囊（加宽加高更醒目）
     const subRes = meta.res || ['gold', 'ingot'];
-    const subGap = 8;
+    const subGap = 10;
     const subTotalW = subRes.reduce((s, k) => s + RES_WIDTH[k], 0) + subGap * (subRes.length - 1);
     let sx = Math.max(divX + 120, rightAnchor - subTotalW);
     subRes.forEach((k) => {
-      drawMiniResource(k, Math.round(sx), 13, RES_WIDTH[k], 24);
+      drawMiniResource(k, Math.round(sx), 9, RES_WIDTH[k], 32);
       sx += RES_WIDTH[k] + subGap;
     });
   }
@@ -369,30 +411,29 @@
     // no-op: kept for backward-compatibility
   }
 
-  // 顶部双排紧凑古风圆章入口（40px 精致尺寸 + 统一鎏金圆盘底座，绝不遮挡下方任何城池关隘！）
+  // 顶部双排古风圆章入口（60px 大尺寸 + 15px 清晰大标签，手机端易看易点）
   function drawFloatingImageBadge(ctx, imgKey, x, y, label, hasRedDot, time, onClick, topTag, fallbackGlyph) {
-    const spr = App.Assets.get(imgKey);
-    const size = 40;
+    const spr = imgKey === 'icon_team_raid' ? null : App.Assets.get(imgKey);
+    const size = 60;
     const cx = x + size / 2;
     const cy = y + size / 2;
     const needsMedallion = !spr || imgKey.indexOf('res_') === 0;
 
     ctx.save();
-    const g = ctx.createRadialGradient(cx, cy, 3, cx, cy, 23);
-    g.addColorStop(0, 'rgba(250, 204, 21, 0.38)');
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 34);
+    g.addColorStop(0, 'rgba(250, 204, 21, 0.40)');
     g.addColorStop(1, 'rgba(250, 204, 21, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(cx, cy, 23, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 34, 0, Math.PI * 2);
     ctx.fill();
 
     if (needsMedallion) {
-      // 为无圆框的资源小图补绘与其它功能图标完全一致的暗红古铜鎏金圆盘底框！
-      const rg = ctx.createRadialGradient(cx, cy - 3, 2, cx, cy, 18.5);
+      const rg = ctx.createRadialGradient(cx, cy - 3, 2, cx, cy, 28);
       rg.addColorStop(0, '#6b2414');
       rg.addColorStop(1, '#2b0f08');
       ctx.beginPath();
-      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 27.5, 0, Math.PI * 2);
       ctx.fillStyle = rg;
       ctx.fill();
 
@@ -401,23 +442,25 @@
       ringG.addColorStop(0.5, '#d97706');
       ringG.addColorStop(1, '#78350f');
       ctx.strokeStyle = ringG;
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.8;
       ctx.stroke();
 
       ctx.strokeStyle = '#451a03';
-      ctx.lineWidth = 0.9;
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(cx, cy, 19.2, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 29, 0, Math.PI * 2);
       ctx.stroke();
 
       if (spr) {
-        const inner = 25;
+        const inner = 36;
         ctx.drawImage(spr, cx - inner / 2, cy - inner / 2, inner, inner);
+      } else if (imgKey === 'icon_team_raid') {
+        App.RaidBoss.badge(ctx, cx, cy);
       } else if (imgKey === 'icon_settings' && App.UI && App.UI.drawVectorGear) {
-        App.UI.drawVectorGear(ctx, cx, cy, 10.5, '#fef08a');
+        App.UI.drawVectorGear(ctx, cx, cy, 15.5, '#fef08a');
       } else if (fallbackGlyph) {
         ctx.fillStyle = '#fef08a';
-        ctx.font = 'bold 16px "PingFang SC", serif';
+        ctx.font = 'bold 24px "PingFang SC", serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(fallbackGlyph, cx, cy + 0.5);
@@ -427,88 +470,90 @@
     }
 
     if (topTag) {
-      ctx.fillStyle = 'rgba(38, 18, 8, 0.92)';
-      App.UI.roundRect(ctx, x - 1, y - 3, size + 2, 12, 6);
+      ctx.fillStyle = 'rgba(38, 18, 8, 0.94)';
+      App.UI.roundRect(ctx, x - 3, y - 5, size + 6, 19, 9.5);
       ctx.fill();
       ctx.strokeStyle = '#d4a34b';
-      ctx.lineWidth = 0.9;
+      ctx.lineWidth = 1.2;
       ctx.stroke();
       ctx.fillStyle = '#fde68a';
-      ctx.font = 'bold 8px "PingFang SC", sans-serif';
+      ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(topTag, cx, y + 3);
+      ctx.fillText(topTag, cx, y + 4.8, size + 2);
     }
 
-    ctx.fillStyle = 'rgba(42, 20, 10, 0.92)';
-    App.UI.roundRect(ctx, x - 4, y + size - 6, size + 8, 15, 7.5);
+    const pillW = size + 18;
+    const pillH = 25;
+    ctx.fillStyle = 'rgba(38, 18, 8, 0.95)';
+    App.UI.roundRect(ctx, cx - pillW / 2, y + size - 6, pillW, pillH, 12.5);
     ctx.fill();
-    ctx.strokeStyle = '#d4a34b';
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = '#e5b65c';
+    ctx.lineWidth = 1.4;
     ctx.stroke();
 
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 9px "PingFang SC", sans-serif';
+    ctx.font = 'bold 15px "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, cx, y + size + 1.8);
+    ctx.fillText(label, cx, y + size + 6.8, pillW - 4);
 
     if (hasRedDot) {
       ctx.fillStyle = '#dc2626';
       ctx.strokeStyle = '#fef3c7';
-      ctx.lineWidth = 1.3;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(x + size - 3, y + 5, 4.8, 0, Math.PI * 2);
+      ctx.arc(x + size - 3, y + 6, 6.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
     ctx.restore();
 
-    App.UI.addHit(x - 4, y - 3, size + 8, size + 18, onClick);
+    App.UI.addHit(cx - pillW / 2 - 2, y - 4, pillW + 4, size + 24, onClick);
   }
 
-  // 精致小巧的古风檀木翻章侧签（26×54，面积缩减 64%，不挡视野且保留宽裕触控热区）
+  // 醒目易点的古风檀木翻章侧签（38×82，手机端清晰大字 + 宽裕触控热区）
   function drawSideChapterArrow(ctx, dir, x, y, disabled, onClick) {
-    const w = 26, h = 54;
+    const w = 38, h = 82;
     ctx.save();
-    App.UI.roundRect(ctx, x, y, w, h, 8);
+    App.UI.roundRect(ctx, x, y, w, h, 10);
     if (disabled) {
-      ctx.fillStyle = 'rgba(68, 64, 60, 0.45)';
+      ctx.fillStyle = 'rgba(68, 64, 60, 0.50)';
     } else {
       const bg = ctx.createLinearGradient(x, y, x, y + h);
-      bg.addColorStop(0, 'rgba(92, 44, 22, 0.90)');
-      bg.addColorStop(1, 'rgba(51, 23, 10, 0.92)');
+      bg.addColorStop(0, 'rgba(110, 50, 22, 0.94)');
+      bg.addColorStop(1, 'rgba(54, 22, 9, 0.96)');
       ctx.fillStyle = bg;
     }
     ctx.fill();
-    ctx.strokeStyle = disabled ? 'rgba(120, 113, 108, 0.65)' : '#d4a34b';
-    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = disabled ? 'rgba(120, 113, 108, 0.65)' : '#f59e0b';
+    ctx.lineWidth = 1.8;
     ctx.stroke();
 
-    const col = disabled ? '#a8a29e' : '#fde68a';
+    const col = disabled ? '#a8a29e' : '#fef08a';
     ctx.fillStyle = col;
-    const cx = x + w / 2, ay = y + 15;
+    const cx = x + w / 2, ay = y + 20;
     ctx.beginPath();
     if (dir < 0) {
-      ctx.moveTo(cx - 4.2, ay);
-      ctx.lineTo(cx + 3.2, ay - 5.2);
-      ctx.lineTo(cx + 3.2, ay + 5.2);
+      ctx.moveTo(cx - 6.5, ay);
+      ctx.lineTo(cx + 4.5, ay - 7.5);
+      ctx.lineTo(cx + 4.5, ay + 7.5);
     } else {
-      ctx.moveTo(cx + 4.2, ay);
-      ctx.lineTo(cx - 3.2, ay - 5.2);
-      ctx.lineTo(cx - 3.2, ay + 5.2);
+      ctx.moveTo(cx + 6.5, ay);
+      ctx.lineTo(cx - 4.5, ay - 7.5);
+      ctx.lineTo(cx - 4.5, ay + 7.5);
     }
     ctx.closePath();
     ctx.fill();
 
-    ctx.font = 'bold 9.5px "PingFang SC", sans-serif';
+    ctx.font = 'bold 13px "PingFang SC", serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(dir < 0 ? '上' : '下', cx, y + 30);
-    ctx.fillText('章', cx, y + 42);
+    ctx.fillText(dir < 0 ? '上' : '下', cx, y + 46);
+    ctx.fillText('章', cx, y + 64);
     ctx.restore();
 
-    if (!disabled) App.UI.addHit(x - 6, y - 6, w + 12, h + 12, onClick);
+    if (!disabled) App.UI.addHit(x - 8, y - 8, w + 16, h + 16, onClick);
   }
 
   // 章节城池防重叠布局与未解锁暗色城池贴图缓存（避免每帧 O(N^2) 迭代与 iOS 不兼容的 ctx.filter）
@@ -557,58 +602,92 @@
       return cachedLayoutNodes;
     }
     const sb = safe || { left: 10, right: 950, width: 940, centerX: 480 };
-    const minXBound = sb.left + 36;
-    const maxXBound = sb.right - 36;
-    const spanRatio = Math.max(1, (maxXBound - minXBound) / (916 - 44));
-    const leftBadgeEnd = (sb.topLeft != null ? sb.topLeft : sb.left) + 344;
-    const rightBadgeStart = sb.right - 344;
+    const minXBound = sb.left + 44;
+    const maxXBound = sb.right - 44;
+    // 与顶部双排功能图标区完全一致的动态宽屏坐标，精准避让「匹配」与「组队讨伐」等边缘图标
+    const topLeftX0 = (sb.topLeft != null ? sb.topLeft : sb.left) + 8;
+    const topAvailW = Math.max(760, sb.right - topLeftX0 - 8);
+    const topStepX = Math.min(84, Math.max(72, Math.floor((topAvailW - 72) / 11.2)));
+    const leftBadgeEnd = topLeftX0 + topStepX * 4 + 76;
+    const rightBadgeStart = sb.right - 66 - topStepX * 5 - 12;
 
     ctx.save();
-    ctx.font = 'bold 10px "PingFang SC", sans-serif';
+    ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
+    const rawMinX = chLevels.reduce((m, lv) => Math.min(m, lv.x), Infinity);
+    const rawMaxX = chLevels.reduce((m, lv) => Math.max(m, lv.x), -Infinity);
+    const rawSpanX = Math.max(1, rawMaxX - rawMinX);
+
     const nodes = chLevels.map((lv, idx) => {
       const label = `${lv.order}.${lv.name}`;
-      const pillW = Math.max(82, Math.ceil(ctx.measureText(label).width + 14));
+      const pillW = Math.max(94, Math.ceil(ctx.measureText(label).width + 18));
+      const halfW = Math.max(44, Math.ceil(pillW / 2));
       return {
         lv,
         idx,
         label,
         pillW,
-        nx: sb.centerX + (lv.x - 480) * spanRatio,
-        ny: lv.y,
+        halfW,
+        nx: sb.centerX,
+        ny: lv.y + 34,
       };
     });
     ctx.restore();
 
+    // 将本章节关卡水平舒展铺开到左右翻章侧签之间的完整可用宽度，增大节点间距
+    if (nodes.length > 1) {
+      const firstHalf = nodes[0].halfW;
+      const lastHalf = nodes[nodes.length - 1].halfW;
+      const usableLeft = minXBound + firstHalf + 6;
+      const usableRight = maxXBound - lastHalf - 6;
+      const usableSpan = Math.max(200, usableRight - usableLeft);
+      nodes.forEach((n) => {
+        const ratio = (n.lv.x - rawMinX) / rawSpanX;
+        n.nx = usableLeft + ratio * usableSpan;
+      });
+    }
+
     const clampNode = (n) => {
-      const halfW = Math.max(38, Math.ceil(n.pillW / 2));
       // 严格避开左右翻章侧签
-      n.nx = Math.max(minXBound + halfW, Math.min(maxXBound - halfW, n.nx));
-      // 计入城池关隘本体半宽与顶部「★已攻克」角标高度（ny-54），100% 杜绝与左上/右上双排功能图标区重叠！
-      const underSideBadges = (n.nx - halfW < leftBadgeEnd) || (n.nx + halfW > rightBadgeStart);
-      const minTopY = underSideBadges ? 244 : 194;
-      n.ny = Math.max(minTopY, Math.min(402, n.ny));
+      n.nx = Math.max(minXBound + n.halfW, Math.min(maxXBound - n.halfW, n.nx));
+      // 计入城池关隘本体半宽与顶部「★已攻克」角标高度，杜绝与左上/右上双排功能图标区及底部详情栏重叠
+      const bodyHalfW = Math.max(38, n.halfW);
+      const underSideBadges = (n.nx - bodyHalfW < leftBadgeEnd) || (n.nx + bodyHalfW > rightBadgeStart);
+      const minTopY = underSideBadges ? 278 : 238;
+      n.ny = Math.max(minTopY, Math.min(396, n.ny));
     };
 
     nodes.forEach(clampNode);
 
-    for (let iter = 0; iter < 12; iter++) {
+    // 城池本体(高约52px) + 底部铭牌(下延约42px) 完整占位碰撞解算，确保文字绝不遮挡相邻城池图标
+    const minFullDy = 98;
+    for (let iter = 0; iter < 20; iter++) {
       for (let i = 0; i < nodes.length; i++) {
         for (let j = i + 1; j < nodes.length; j++) {
           const a = nodes[i], b = nodes[j];
-          const minDx = (a.pillW + b.pillW) * 0.5 + 12;
-          const minDy = 50;
+          const minDx = (a.pillW + b.pillW) * 0.5 + 16;
           const dx = b.nx - a.nx;
           const dy = b.ny - a.ny;
-          if (Math.abs(dx) < minDx && Math.abs(dy) < minDy) {
-            const pushX = (minDx - Math.abs(dx)) * 0.36;
+          const overlapX = minDx - Math.abs(dx);
+          const overlapY = minFullDy - Math.abs(dy);
+          if (overlapX > 0 && overlapY > 0) {
             const signX = dx >= 0 ? 1 : -1;
-            a.nx -= signX * pushX;
-            b.nx += signX * pushX;
-
-            const pushY = (minDy - Math.abs(dy)) * 0.52;
             const signY = Math.abs(dy) < 6 ? ((i % 2 === 0) ? -1 : 1) : (dy >= 0 ? 1 : -1);
-            a.ny -= signY * pushY;
-            b.ny += signY * pushY;
+            // 优先沿更易分离的方向推开，兼顾横向舒展与纵向错落
+            if (overlapX <= overlapY * 1.35) {
+              const pushX = overlapX * 0.52;
+              a.nx -= signX * pushX;
+              b.nx += signX * pushX;
+              const pushY = overlapY * 0.14;
+              a.ny -= signY * pushY;
+              b.ny += signY * pushY;
+            } else {
+              const pushX = overlapX * 0.25;
+              a.nx -= signX * pushX;
+              b.nx += signX * pushX;
+              const pushY = overlapY * 0.45;
+              a.ny -= signY * pushY;
+              b.ny += signY * pushY;
+            }
           }
         }
       }
@@ -617,16 +696,16 @@
 
     nodes.forEach((n) => {
       n.labelX = n.nx;
-      n.labelY = n.ny + 27;
+      n.labelY = n.ny + 29;
     });
 
-    // 最终铭牌级碰撞兜底：确保任何情况下两个名字框零像素重叠
-    for (let iter = 0; iter < 4; iter++) {
+    // 最终铭牌级碰撞兜底：确保铭牌彼此及铭牌与相邻城池本体零像素重叠
+    for (let iter = 0; iter < 6; iter++) {
       for (let i = 0; i < nodes.length; i++) {
         for (let j = i + 1; j < nodes.length; j++) {
           const a = nodes[i], b = nodes[j];
-          const minW = (a.pillW + b.pillW) * 0.5 + 5;
-          const minH = 23;
+          const minW = (a.pillW + b.pillW) * 0.5 + 8;
+          const minH = 28;
           const dx = b.labelX - a.labelX;
           const dy = b.labelY - a.labelY;
           if (Math.abs(dx) < minW && Math.abs(dy) < minH) {
@@ -636,6 +715,31 @@
             b.labelY += sy * py;
           }
         }
+      }
+      // 铭牌与其它城池图标防遮挡微调
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i];
+        for (let j = 0; j < nodes.length; j++) {
+          if (i === j) continue;
+          const b = nodes[j];
+          const hitW = a.pillW * 0.5 + 36;
+          const dx = a.labelX - b.nx;
+          if (Math.abs(dx) < hitW) {
+            const labelTop = a.labelY - 13;
+            const labelBot = a.labelY + 13;
+            const bodyTop = b.ny - 52;
+            const bodyBot = b.ny + 16;
+            if (labelBot > bodyTop && labelTop < bodyBot) {
+              if (a.ny < b.ny) {
+                // a 在 b 上方：轻微横向外移铭牌避开 b 的城头
+                const dir = dx <= 0 ? -1 : 1;
+                a.labelX += dir * Math.min(22, (hitW - Math.abs(dx)) * 0.65);
+              }
+            }
+          }
+        }
+        a.labelX = Math.max(minXBound + a.halfW, Math.min(maxXBound - a.halfW, a.labelX));
+        a.labelY = Math.max(a.ny + 24, Math.min(427, a.labelY));
       }
     }
 
@@ -687,24 +791,24 @@
     ctx.save();
 
     ctx.fillStyle = 'rgba(28, 16, 8, 0.94)';
-    App.UI.roundRect(ctx, lx - pw / 2, ly - 10, pw, 20, 6);
+    App.UI.roundRect(ctx, lx - pw / 2, ly - 12.5, pw, 25, 7);
     ctx.fill();
-    ctx.strokeStyle = isSel ? '#fde047' : (cleared ? '#4ade80' : '#a16207');
-    ctx.lineWidth = isSel ? 1.8 : 1.4;
+    ctx.strokeStyle = isSel ? '#fde047' : (cleared ? '#4ade80' : '#b4823c');
+    ctx.lineWidth = isSel ? 2 : 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = unlocked ? '#fef08a' : '#94a3b8';
-    ctx.font = 'bold 10px "PingFang SC", sans-serif';
+    ctx.fillStyle = unlocked ? '#fef08a' : '#cbd5e1';
+    ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(n.label, lx, ly + 0.5);
 
     if (cleared) {
       ctx.fillStyle = '#4ade80';
-      ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5;
-      ctx.font = 'bold 10px "PingFang SC", sans-serif';
-      ctx.strokeText('★已攻克', x, y - 46);
-      ctx.fillText('★已攻克', x, y - 46);
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 2.8;
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.strokeText('★已攻克', x, y - 47);
+      ctx.fillText('★已攻克', x, y - 47);
     }
     ctx.restore();
   }
@@ -756,7 +860,10 @@
     const chestCount = cachedChestCount;
     const ownedBeastCnt = Object.keys(st.ownedBeasts || {}).length;
     const deployableCnt = (App.State.getDeployableGeneralIds ? App.State.getDeployableGeneralIds() : Object.keys(st.ownedGenerals || {})).length;
-    const row1Y = 58, row2Y = 114, stepX = 56, leftX0 = (safe.topLeft != null ? safe.topLeft : safe.left) + 4;
+    const leftX0 = (safe.topLeft != null ? safe.topLeft : safe.left) + 8;
+    const availW = Math.max(760, safe.right - leftX0 - 8);
+    const stepX = Math.min(84, Math.max(72, Math.floor((availW - 72) / 11.2)));
+    const row1Y = 55, row2Y = 140;
     drawFloatingImageBadge(ctx, 'icon_roster', leftX0, row1Y, '名将营', st.deployIds.length < Math.min(5, deployableCnt), time, () => {
       App.Main.goScene('roster');
     });
@@ -781,22 +888,47 @@
       App.Main.goScene('mail');
     });
 
-    // ★ 左右两侧精致古风翻章侧签（紧贴安全区左右边缘）
-    drawSideChapterArrow(ctx, -1, safe.left - 2, 248, activeChapter <= 1, () => {
+    // ★ 左右两侧醒目古风翻章侧签（紧贴安全区左右边缘，手机端大按钮易点）
+    drawSideChapterArrow(ctx, -1, safe.left + 2, 236, activeChapter <= 1, () => {
       activeChapter = Math.max(1, activeChapter - 1);
       selectedOrder = (activeChapter - 1) * App.Config.STAGES_PER_CHAPTER + 1;
     });
-    drawSideChapterArrow(ctx, 1, safe.right - 24, 248, activeChapter >= App.Config.TOTAL_CHAPTERS, () => {
+    drawSideChapterArrow(ctx, 1, safe.right - 40, 236, activeChapter >= App.Config.TOTAL_CHAPTERS, () => {
       activeChapter = Math.min(App.Config.TOTAL_CHAPTERS, activeChapter + 1);
       selectedOrder = (activeChapter - 1) * App.Config.STAGES_PER_CHAPTER + 1;
     });
 
     const beastUnlocked = (st.lordLevel || 1) >= App.State.BEAST_UNLOCK_LORD_LV;
-    const rx = (col) => safe.right - 48 - col * stepX;
+    const rx = (col) => safe.right - 66 - col * stepX;
 
     drawFeatureBadge(ctx, 'forge', 'icon_forge', leftX0, row2Y, '锻器坊', false, time, 'forge');
     drawFeatureBadge(ctx, 'camp', 'icon_camp', leftX0 + stepX, row2Y, '练兵营', false, time, 'camp');
     drawFeatureBadge(ctx, 'market', 'icon_market', leftX0 + stepX * 2, row2Y, '坊市', false, time, 'market');
+    const friendReqs = (App.API && App.API.getFriendRequests) ? App.API.getFriendRequests() : [];
+    drawFloatingImageBadge(
+      ctx,
+      'icon_friend',
+      leftX0 + stepX * 3,
+      row2Y,
+      '好友',
+      friendReqs.length > 0,
+      time,
+      () => openFriendModal(),
+      friendReqs.length > 0 ? `${friendReqs.length}申请` : '',
+      '友'
+    );
+    drawFloatingImageBadge(
+      ctx,
+      'icon_duel',
+      leftX0 + stepX * 4,
+      row2Y,
+      '匹配',
+      false,
+      time,
+      () => App.Main.goScene('duel'),
+      '',
+      '战'
+    );
 
     drawFeatureBadge(ctx, 'guild', 'icon_guild', rx(5), row1Y, '联盟', false, time, 'guild', '', '盟');
     drawFloatingImageBadge(
@@ -817,6 +949,7 @@
       App.Main.goScene('activity');
     });
 
+    drawFeatureBadge(ctx, 'teamRaid', 'icon_team_raid', rx(5), row2Y, '组队讨伐', false, time, 'teamRaid', '', '讨');
     drawFloatingImageBadge(ctx, 'icon_invite', rx(4), row2Y, '邀请好友', false, time, () => App.Main.goScene('invite'), '', '邀');
     drawFeatureBadge(ctx, 'worldBoss', 'icon_worldboss', rx(3), row2Y, '世界BOSS', isWorldBossOpen(), time, 'worldBoss', isWorldBossOpen() ? '进行中' : '', '魔');
     drawFeatureBadge(ctx, 'challenge', 'icon_challenge', rx(2), row2Y, '征战秘境', false, time, 'challenge');
@@ -878,76 +1011,81 @@
     const matItem = App.Config.ITEMS[matId] || null;
     const bossOwnedOrHosted = !!(st.ownedGenerals[boss.id] || (st.hostedGenerals && st.hostedGenerals[boss.id]));
 
-    const cardW = selCleared ? 792 : 684;
-    const cardH = 70;
-    const cardX = Math.round(safe.centerX - cardW / 2);
-    const cardY = 456;
+    const maxCardW = (safe.panelW || safe.width || 940) - 8;
+    const cardW = Math.min(maxCardW, selCleared ? 1040 : 950);
+    const cardH = 86;
+    const cardX = Math.round(((safe.panelLeft != null && safe.panelRight != null) ? (safe.panelLeft + safe.panelRight) / 2 : safe.centerX) - cardW / 2);
+    const cardY = 442;
 
-    const primaryBtnX = selCleared ? (cardX + cardW - 224) : (cardX + cardW - 122);
-    const deployBtnW = 92;
-    const deployBtnX = primaryBtnX - deployBtnW - 8;
-    const matBoxX = matItem ? (deployBtnX - 46) : deployBtnX;
-    const eqBoxX = eqTpl ? (matBoxX - 46) : matBoxX;
+    const sweepW = 116;
+    const replayW = 122;
+    const marchW = 136;
+    const primaryBtnX = selCleared ? (cardX + cardW - sweepW - replayW - 20) : (cardX + cardW - marchW - 12);
+    const deployBtnW = 114;
+    const deployBtnX = primaryBtnX - deployBtnW - 10;
+    const matBoxX = matItem ? (deployBtnX - 60) : deployBtnX;
+    const eqBoxX = eqTpl ? (matBoxX - 60) : matBoxX;
 
     App.UI.drawPanel(ctx, cardX, cardY, cardW, cardH, {
       r: 12, bg: 'rgba(245, 232, 200, 0.96)', border: '#7c4a21', lineWidth: 2.2,
     });
-    App.Portraits.drawGeneralPortrait(ctx, boss.id, cardX + 10, cardY + 8, 54, { radius: 8, lineWidth: 1.8, raw: true });
+    App.Portraits.drawGeneralPortrait(ctx, boss.id, cardX + 10, cardY + 9, 68, { radius: 9, lineWidth: 1.8, raw: true });
 
     ctx.save();
     ctx.textAlign = 'left';
     ctx.fillStyle = '#451a03';
-    ctx.font = 'bold 13px "PingFang SC", sans-serif';
+    ctx.font = 'bold 17px "PingFang SC", sans-serif';
     const recPower = App.Config.scaleRecommendedPower('city', sel.recommendedPower || sel.recommendedLv * 1450, sel);
-    const titleMaxW = eqBoxX - (cardX + 74) - 8;
+    const titleMaxW = eqBoxX - (cardX + 88) - 12;
     ctx.fillText(
       `第 ${sel.order} 关 · ${sel.name}${selCleared ? ' [已攻克]' : ''}  (战力 ${recPower} · 经验+${sel.lordExp})`,
-      cardX + 72, cardY + 26, Math.max(180, titleMaxW)
+      cardX + 88, cardY + 31, Math.max(200, titleMaxW)
     );
     ctx.fillStyle = '#991b1b';
-    ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+    ctx.font = 'bold 15px "PingFang SC", sans-serif';
     const bossTag = `守将：${boss.name} [${tier.label}·${bossOwnedOrHosted ? '已归顺' : '可招降'}]`;
-    ctx.fillText(bossTag, cardX + 72, cardY + 51);
-    const rwX = cardX + 72 + ctx.measureText(bossTag).width + 8;
+    const bossMaxW = Math.max(160, titleMaxW - 200);
+    ctx.fillText(bossTag, cardX + 88, cardY + 63, bossMaxW);
+    const rwX = cardX + 88 + Math.min(bossMaxW, ctx.measureText(bossTag).width) + 12;
     const fcMult = !selCleared ? (1 + ((App.Config.PARAMS && App.Config.PARAMS.stageFirstClearBonusMult) != null ? App.Config.PARAMS.stageFirstClearBonusMult : 1)) : 1;
     const dispGold = Math.round(sel.rewardGold * fcMult);
     const dispSoul = Math.round(sel.rewardSoul * fcMult);
-    App.UI.drawMiniIcon(ctx, 'res_gold', rwX, cardY + 38, 15);
+    App.UI.drawMiniIcon(ctx, 'res_gold', rwX, cardY + 47, 20);
     ctx.fillStyle = '#b45309';
     const gTxt = `${!selCleared && fcMult > 1 ? '首通+' : '+'}${dispGold}`;
-    ctx.fillText(gTxt, rwX + 16, cardY + 51);
-    const sOff = rwX + 20 + ctx.measureText(gTxt).width + 6;
-    App.UI.drawMiniIcon(ctx, 'res_soul', sOff, cardY + 38, 15);
+    ctx.fillText(gTxt, rwX + 22, cardY + 63);
+    const sOff = rwX + 26 + ctx.measureText(gTxt).width + 8;
+    App.UI.drawMiniIcon(ctx, 'res_soul', sOff, cardY + 47, 20);
     ctx.fillStyle = '#b45309';
-    ctx.fillText(`+${dispSoul}`, sOff + 16, cardY + 51);
+    ctx.fillText(`+${dispSoul}`, sOff + 22, cardY + 63, Math.max(40, eqBoxX - (sOff + 22) - 8));
     ctx.restore();
 
     if (eqTpl) {
-      App.Sprites.drawEquipIcon(ctx, eqTpl.id, eqBoxX, cardY + 8, 40, { radius: 7, lineWidth: 1.6 });
+      App.Sprites.drawEquipIcon(ctx, eqTpl.id, eqBoxX, cardY + 7, 50, { radius: 8, lineWidth: 1.6 });
       ctx.save();
       ctx.fillStyle = '#78350f';
-      ctx.font = 'bold 9px "PingFang SC", sans-serif';
+      ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(eqTpl.name.slice(0, 4), eqBoxX + 20, cardY + 60);
+      ctx.fillText(eqTpl.name.slice(0, 4), eqBoxX + 25, cardY + 73, 56);
       ctx.restore();
     }
 
     if (matItem) {
       const mHave = App.State.getItemCount(matId);
-      App.Sprites.drawEquipIcon(ctx, matId, matBoxX, cardY + 8, 40, { radius: 7, lineWidth: 1.6, noAnim: true });
+      App.Sprites.drawEquipIcon(ctx, matId, matBoxX, cardY + 7, 50, { radius: 8, lineWidth: 1.6, noAnim: true });
       ctx.save();
-      ctx.fillStyle = 'rgba(127, 29, 29, 0.88)';
-      App.UI.roundRect(ctx, matBoxX + 2, cardY + 6, 26, 11, 3);
+      ctx.fillStyle = 'rgba(127, 29, 29, 0.90)';
+      App.UI.roundRect(ctx, matBoxX + 2, cardY + 5, 34, 15, 3.5);
       ctx.fill();
       ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 7.5px "PingFang SC", sans-serif';
+      ctx.font = 'bold 10px "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('灵材', matBoxX + 15, cardY + 14.5);
+      ctx.fillText('灵材', matBoxX + 19, cardY + 16);
       ctx.fillStyle = '#991b1b';
-      ctx.font = 'bold 9px "PingFang SC", sans-serif';
-      ctx.fillText(matItem.name.slice(0, 4), matBoxX + 20, cardY + 60);
+      ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+      ctx.fillText(matItem.name.slice(0, 4), matBoxX + 25, cardY + 73, 56);
       ctx.restore();
-      App.UI.addHit(matBoxX, cardY + 6, 42, 58, () => {
+      App.UI.addHit(matBoxX, cardY + 5, 52, 74, () => {
         const pairIdx = Math.floor(((sel.order - 1) % 8) / 2);
         const s1 = (sel.chapter - 1) * 8 + pairIdx * 2 + 1;
         App.UI.showToast(`法宝灵材【${matItem.name}】（库存×${mHave}）· 第${sel.chapter}章 第${s1}~${s1 + 1}关小概率掉落！`, '#fde047');
@@ -959,12 +1097,12 @@
     const beastSubText = hasActiveBeast
       ? `${App.Config.getBeastDisplayName ? App.Config.getBeastDisplayName(st.activeBeastId, st.ownedBeasts[st.activeBeastId], true) : App.Config.BEASTS[st.activeBeastId].shortName}已上阵`
       : undefined;
-    App.UI.drawButton(ctx, deployBtnX, cardY + 9, deployBtnW, 52, '排兵布阵', {
+    App.UI.drawButton(ctx, deployBtnX, cardY + 10, deployBtnW, 66, '排兵布阵', {
       guideId: 'deploy',
-      r: 9,
+      r: 10,
       grad: ['#7c2d12', '#451a03'],
       border: '#facc15',
-      fontSize: 13.5,
+      fontSize: 16.5,
       subText: beastSubText,
     }, () => openDeployModal());
 
@@ -974,12 +1112,12 @@
     const showAdSta = !hasSta && adsOn;
     const adStaGain = App.State.getAdRewardAmount ? App.State.getAdRewardAmount('stamina', 'stamina') : 20;
     if (selCleared) {
-      App.UI.drawButton(ctx, primaryBtnX, cardY + 9, 102, 52, showAdSta ? '补粮草' : '扫 荡', {
-        r: 9,
+      App.UI.drawButton(ctx, primaryBtnX, cardY + 10, sweepW, 66, showAdSta ? '补粮草' : '扫 荡', {
+        r: 10,
         icon: showAdSta ? undefined : 'sweep',
         grad: showAdSta ? ['#9a4412', '#5c2408'] : ['#c86d19', '#85420e'],
         border: '#fde68a',
-        fontSize: 14,
+        fontSize: 17,
         subText: showAdSta ? `+${adStaGain}粮草` : `耗${staCost}粮秒领`,
       }, () => {
         if (!hasSta) {
@@ -995,12 +1133,12 @@
         App.State.sweepStage(sel).then((res) => { if (res.ok) sweepModal = { stage: sel, res: res.sweep }; });
       });
 
-      const replayBtnX = cardX + cardW - 114;
-      App.UI.drawButton(ctx, replayBtnX, cardY + 9, 104, 52, '再次征战', {
-        r: 9,
+      const replayBtnX = cardX + cardW - replayW - 10;
+      App.UI.drawButton(ctx, replayBtnX, cardY + 10, replayW, 66, '再次征战', {
+        r: 10,
         grad: ['#b91c1c', '#7f1d1d'],
         border: '#fde68a',
-        fontSize: 13.5,
+        fontSize: 16.5,
         subText: !bossOwnedOrHosted ? `生擒·${boss.name}` : (showAdSta ? `+${adStaGain}粮草` : `耗 ${staCost} 粮草`),
       }, () => {
         if (!hasSta) {
@@ -1018,13 +1156,13 @@
         App.Main.startBattle('city', sel.order, { level: sel });
       });
     } else {
-      App.UI.drawButton(ctx, primaryBtnX, cardY + 9, 112, 52, !selUnlocked ? '未解锁' : (showAdSta ? '补粮草' : '击鼓应战'), {
+      App.UI.drawButton(ctx, primaryBtnX, cardY + 10, marchW, 66, !selUnlocked ? '未解锁' : (showAdSta ? '补粮草' : '击鼓应战'), {
         guideId: hasSta ? 'march' : null,
-        r: 9,
+        r: 10,
         icon: !selUnlocked ? 'lock' : undefined,
         grad: showAdSta ? ['#9a4412', '#5c2408'] : ['#b91c1c', '#7f1d1d'],
         border: '#fde68a',
-        fontSize: 14,
+        fontSize: 17.5,
         subText: !selUnlocked ? `先通第${sel.order - 1}关` : (showAdSta ? `+${adStaGain}粮草` : `耗 ${staCost} 粮草`),
         disabled: !selUnlocked,
       }, () => {
@@ -1051,11 +1189,15 @@
       drawDeployModal(ctx, st);
     }
 
+    if (showFriendModal) {
+      drawFriendModal(ctx);
+    }
+
     // ★ 扫荡战利品捷报弹窗（支持连续一键再扫荡与连扫5次！）
     if (sweepModal && sweepModal.res) {
       drawSweepModal(ctx, st, sweepModal);
     }
-    if (!showProfile && !sweepModal && sel.order === 1) {
+    if (!showProfile && !showFriendModal && !sweepModal && sel.order === 1) {
       App.Guide.drawMap(ctx, time, showDeployModal, staCost);
     }
   }
@@ -1584,6 +1726,339 @@
     }, () => { sweepModal = null; });
   }
 
+  function drawFriendModal(ctx) {
+    const W = App.Platform.LOGICAL_W;
+    const H = App.Platform.LOGICAL_H;
+    const vp = App.Platform.getViewport ? App.Platform.getViewport() : { left: 0, top: 0, width: W, height: H };
+    const safe = App.Platform.getSafeBounds ? App.Platform.getSafeBounds() : { panelLeft: 16, panelRight: W - 16, panelW: W - 32, centerX: W / 2 };
+
+    App.UI.addHit(vp.left, vp.top, vp.width, vp.height, () => {
+      if (confirmRemoveFriend) confirmRemoveFriend = null;
+      else if (friendSearchModal) friendSearchModal = null;
+      else showFriendModal = false;
+    });
+    ctx.save();
+    ctx.fillStyle = 'rgba(8, 4, 2, 0.72)';
+    App.Platform.fillScreen(ctx);
+    ctx.restore();
+
+    const mw = Math.min(720, safe.panelW - 24);
+    const mh = 460;
+    const mx = Math.round(safe.centerX - mw / 2);
+    const my = Math.round((H - mh) / 2);
+    App.UI.addHit(mx, my, mw, mh, () => {});
+
+    App.UI.drawPanel(ctx, mx, my, mw, mh, { r: 14, bg: '#21130b', border: '#d4a34b', lineWidth: 2.2 });
+    App.UI.drawWoodHeader(ctx, mx + 10, my + 10, mw - 20, 42);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 17px "PingFang SC", serif';
+    ctx.fillText('金兰好友 · 约战匹配', mx + mw / 2, my + 31);
+    ctx.restore();
+    App.UI.drawCloseButton(ctx, mx + mw - 46, my + 15, 32, () => {
+      showFriendModal = false;
+      friendSearchModal = null;
+      confirmRemoveFriend = null;
+    });
+
+    const friendsList = (App.API && App.API.getFriends) ? App.API.getFriends() : [];
+    const reqList = (App.API && App.API.getFriendRequests) ? App.API.getFriendRequests() : [];
+    const onlineCnt = friendsList.filter((f) => f.online).length;
+
+    const tabY = my + 60;
+    App.UI.drawButton(ctx, mx + 14, tabY, 134, 32, `好友列表 (${onlineCnt}/${friendsList.length})`, {
+      r: 8,
+      grad: friendTab === 'friends' ? ['#b45309', '#78350f'] : ['#3b2619', '#26170f'],
+      border: friendTab === 'friends' ? '#fef08a' : '#855830',
+      fontSize: 12,
+    }, () => { friendTab = 'friends'; friendScrollY = 0; });
+
+    App.UI.drawButton(ctx, mx + 156, tabY, 122, 32, reqList.length ? `好友申请 (${reqList.length})` : '好友申请', {
+      r: 8,
+      grad: friendTab === 'requests' ? ['#b45309', '#78350f'] : (reqList.length ? ['#991b1b', '#5c1212'] : ['#3b2619', '#26170f']),
+      border: friendTab === 'requests' || reqList.length ? '#fef08a' : '#855830',
+      fontSize: 12,
+    }, () => { friendTab = 'requests'; friendScrollY = 0; });
+
+    App.UI.drawButton(ctx, mx + mw - 236, tabY, 106, 32, '+ 添加好友', {
+      r: 8, grad: ['#15803d', '#14532d'], border: '#86efac', fontSize: 12,
+    }, openFriendSearchModal);
+
+    App.UI.drawButton(ctx, mx + mw - 122, tabY, 108, 32, '⚔ 群雄逐鹿', {
+      r: 8, grad: ['#9a3412', '#5c1d0c'], border: '#fde047', fontSize: 12,
+    }, () => {
+      showFriendModal = false;
+      App.Main.goScene('duel');
+    });
+
+    // 列表主区（支持上下滚动）
+    const listX = mx + 14;
+    const listY = my + 100;
+    const listW = mw - 28;
+    const listH = mh - 148;
+    App.UI.drawPanel(ctx, listX, listY, listW, listH, { r: 10, bg: '#160c07', border: '#6b4226', lineWidth: 1.4 });
+
+    const curArr = friendTab === 'friends' ? friendsList : reqList;
+    const rowH = 58;
+    const rowGap = 8;
+    const rowStep = rowH + rowGap;
+    const totalContentH = curArr.length > 0 ? curArr.length * rowStep - rowGap + 12 : 0;
+    friendMaxScrollY = Math.max(0, totalContentH - listH);
+    friendScrollY = Math.max(0, Math.min(friendMaxScrollY, friendScrollY));
+
+    if (!curArr.length) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 15px "PingFang SC", sans-serif';
+      ctx.fillText(friendTab === 'friends' ? '暂无好友' : '暂无待处理的好友申请', listX + listW / 2, listY + listH / 2 - 16);
+      ctx.fillStyle = '#b69c78';
+      ctx.font = '12.5px "PingFang SC", sans-serif';
+      ctx.fillText(
+        friendTab === 'friends' ? '点击右上角「+ 添加好友」输入主公 ID 添加后即可随时邀战匹配' : '好友申请会实时推送到这里（仅支持约战匹配，无聊天功能）',
+        listX + listW / 2,
+        listY + listH / 2 + 16
+      );
+      ctx.restore();
+    } else {
+      const cardX = listX + 8;
+      const cardW = listW - 22;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(listX + 2, listY + 2, listW - 4, listH - 4);
+      ctx.clip();
+
+      curArr.forEach((f, idx) => {
+        const ry = Math.round(listY + 6 + idx * rowStep - friendScrollY);
+        if (ry + rowH < listY || ry > listY + listH) return;
+
+        App.UI.roundRect(ctx, cardX, ry, cardW, rowH, 9);
+        ctx.fillStyle = 'rgba(255, 240, 210, 0.08)';
+        ctx.fill();
+        ctx.strokeStyle = f.online ? 'rgba(74, 222, 128, 0.45)' : 'rgba(212, 163, 75, 0.25)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // 在线圆点
+        ctx.beginPath();
+        ctx.arc(cardX + 18, ry + 20, 5, 0, Math.PI * 2);
+        ctx.fillStyle = f.online ? '#4ade80' : '#78716c';
+        ctx.fill();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fef08a';
+        ctx.font = 'bold 14px "PingFang SC", sans-serif';
+        ctx.fillText(f.nickname || '主公', cardX + 30, ry + 20, cardW - 240);
+
+        ctx.fillStyle = '#cbb38a';
+        ctx.font = '12px "PingFang SC", sans-serif';
+        const statusTxt = f.inBattle ? '激战中' : (f.online ? '在线' : '离线');
+        ctx.fillText(
+          `${f.duelLabel || '校尉III·1星'} · Lv.${f.lordLevel || 1} · ID:${f.playerId || '-'} · ${statusTxt}`,
+          cardX + 16,
+          ry + 42,
+          cardW - 220
+        );
+
+        const hitTop = Math.max(ry + 12, listY);
+        const hitBot = Math.min(ry + 46, listY + listH);
+        const canHit = !friendSearchModal && !confirmRemoveFriend && hitBot > hitTop + 6;
+
+        if (friendTab === 'friends') {
+          const canInvite = !!(f.online && !f.inBattle);
+          const btnLabel = f.inBattle ? '激战中' : (f.online ? '⚔ 邀请对战' : '离线');
+          const invX = cardX + cardW - 156;
+          App.UI.drawButton(ctx, invX, ry + 12, 98, 34, btnLabel, {
+            r: 8,
+            grad: canInvite ? ['#c85a17', '#8c2d0b'] : ['#44403c', '#292524'],
+            border: canInvite ? '#fef08a' : '#78716c',
+            fontSize: 12,
+            disabled: !canInvite,
+          });
+          if (canHit && canInvite) {
+            App.UI.addHit(invX, hitTop, 98, hitBot - hitTop, () => {
+              App.API.inviteFriendDuel(f.playerId).then((r) => {
+                if (!r || !r.ok) {
+                  App.UI.showToast((r && r.msg) || '邀战失败', '#f87171');
+                  return;
+                }
+                App.UI.showToast(r.msg || '已发出战书，进入战场等候好友应战！', '#4ade80');
+                showFriendModal = false;
+                App.Main.goScene('duel');
+              });
+            });
+          }
+
+          const delX = cardX + cardW - 50;
+          App.UI.drawButton(ctx, delX, ry + 12, 42, 34, '删除', {
+            r: 7, grad: ['#4a251a', '#2c130c'], border: '#a16207', fontSize: 11,
+          });
+          if (canHit) {
+            App.UI.addHit(delX, hitTop, 42, hitBot - hitTop, () => {
+              confirmRemoveFriend = { playerId: f.playerId, nickname: f.nickname };
+            });
+          }
+        } else {
+          const okX = cardX + cardW - 142;
+          const noX = cardX + cardW - 70;
+          App.UI.drawButton(ctx, okX, ry + 12, 64, 34, '同意', {
+            r: 8, grad: ['#15803d', '#14532d'], border: '#86efac', fontSize: 12,
+          });
+          App.UI.drawButton(ctx, noX, ry + 12, 60, 34, '拒绝', {
+            r: 8, grad: ['#57534e', '#292524'], border: '#a8a29e', fontSize: 12,
+          });
+          if (canHit) {
+            App.UI.addHit(okX, hitTop, 64, hitBot - hitTop, () => {
+              App.API.respondFriendRequest(f.id, true).then((r) => {
+                App.UI.showToast((r && r.msg) || '已同意好友申请', r && r.ok ? '#4ade80' : '#f87171');
+              });
+            });
+            App.UI.addHit(noX, hitTop, 60, hitBot - hitTop, () => {
+              App.API.respondFriendRequest(f.id, false).then((r) => {
+                App.UI.showToast((r && r.msg) || '已拒绝好友申请', '#fbbf24');
+              });
+            });
+          }
+        }
+      });
+      ctx.restore();
+
+      if (friendMaxScrollY > 0) {
+        const trackX = listX + listW - 8;
+        const trackY = listY + 6;
+        const trackH = listH - 12;
+        const thumbH = Math.max(28, Math.round((listH / totalContentH) * trackH));
+        const thumbY = trackY + Math.round((friendScrollY / friendMaxScrollY) * (trackH - thumbH));
+        ctx.save();
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.16)';
+        App.UI.roundRect(ctx, trackX, trackY, 4.5, trackH, 2.5);
+        ctx.fill();
+        ctx.fillStyle = '#f59e0b';
+        App.UI.roundRect(ctx, trackX, thumbY, 4.5, thumbH, 2.5);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 底部提示栏：我的 ID + 一键复制
+    const pf = App.State.getProfile ? App.State.getProfile() : {};
+    const myPid = pf.playerId || '-';
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fde68a';
+    ctx.font = 'bold 12px "PingFang SC", sans-serif';
+    ctx.fillText(`我的主公 ID：${myPid}`, mx + 16, my + mh - 24);
+    ctx.fillStyle = '#a89070';
+    ctx.font = '11px "PingFang SC", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('好友仅支持切磋约战匹配（无聊天）', mx + mw - 16, my + mh - 24);
+    ctx.restore();
+
+    App.UI.drawButton(ctx, mx + 166, my + mh - 36, 74, 24, '复制 ID', {
+      r: 6, grad: ['#6b381b', '#43200d'], border: '#d4a34b', fontSize: 11,
+    }, () => {
+      App.Platform.copyText(String(myPid || ''), () => {
+        App.UI.showToast('主公 ID 已复制：' + myPid, '#fde68a');
+      });
+    });
+
+    // 搜索好友结果子弹窗
+    if (friendSearchModal) {
+      const sw = 440, sh = 320;
+      const sx = Math.round(safe.centerX - sw / 2), sy = Math.round((H - sh) / 2);
+      App.UI.addHit(sx, sy, sw, sh, () => {});
+      App.UI.drawPanel(ctx, sx, sy, sw, sh, { r: 12, bg: '#27150b', border: '#fde047', lineWidth: 2 });
+      App.UI.drawWoodHeader(ctx, sx + 8, sy + 8, sw - 16, 36);
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 14.5px "PingFang SC", serif';
+      ctx.fillText(`搜索结果：${friendSearchModal.keyword}`, sx + sw / 2, sy + 26);
+      ctx.restore();
+      App.UI.drawCloseButton(ctx, sx + sw - 40, sy + 12, 28, () => { friendSearchModal = null; });
+
+      const sList = friendSearchModal.list || [];
+      if (!sList.length) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#d6be92';
+        ctx.font = '13px "PingFang SC", sans-serif';
+        ctx.fillText('未找到匹配的主公，请核对 ID 或名称', sx + sw / 2, sy + 165);
+        ctx.restore();
+      } else {
+        sList.slice(0, 4).forEach((p, i) => {
+          const py = sy + 56 + i * 56;
+          App.UI.drawPanel(ctx, sx + 14, py, sw - 28, 48, { r: 8, bg: '#1a0e07', border: '#784418', lineWidth: 1.2 });
+          ctx.save();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#fef08a';
+          ctx.font = 'bold 13px "PingFang SC", sans-serif';
+          ctx.fillText(`${p.nickname || '主公'} (ID:${p.playerId})`, sx + 26, py + 17, sw - 160);
+          ctx.fillStyle = '#cbb38a';
+          ctx.font = '11px "PingFang SC", sans-serif';
+          ctx.fillText(`Lv.${p.lordLevel || 1} · ${p.duelLabel || '校尉III·1星'}`, sx + 26, py + 35, sw - 160);
+          ctx.restore();
+
+          const status = p.relation || '';
+          const canAdd = status !== 'friend' && status !== 'pending' && status !== 'self';
+          const lbl = status === 'friend' ? '已是好友' : (status === 'pending' ? '已申请' : (status === 'self' ? '本人' : '+ 加好友'));
+          App.UI.drawButton(ctx, sx + sw - 104, py + 9, 82, 30, lbl, {
+            r: 7,
+            grad: canAdd ? ['#15803d', '#14532d'] : ['#44403c', '#292524'],
+            border: canAdd ? '#86efac' : '#78716c',
+            fontSize: 11.5,
+            disabled: !canAdd,
+          }, () => {
+            App.API.sendFriendRequest(p.playerId).then((r) => {
+              App.UI.showToast((r && r.msg) || '好友申请已发送', r && r.ok ? '#4ade80' : '#f87171');
+              if (r && r.ok) p.relation = 'pending';
+            });
+          });
+        });
+      }
+      App.UI.drawButton(ctx, sx + sw / 2 - 58, sy + sh - 40, 116, 30, '重新搜索', {
+        r: 7, grad: ['#b45309', '#78350f'], border: '#fde68a', fontSize: 12,
+      }, openFriendSearchModal);
+    }
+
+    // 删除好友确认子弹窗
+    if (confirmRemoveFriend) {
+      const cw = 360, ch = 166;
+      const cx = Math.round(safe.centerX - cw / 2), cy = Math.round((H - ch) / 2);
+      App.UI.addHit(cx, cy, cw, ch, () => {});
+      App.UI.drawPanel(ctx, cx, cy, cw, ch, { r: 12, bg: '#2b150a', border: '#f87171', lineWidth: 2 });
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 15px "PingFang SC", serif';
+      ctx.fillText('解除好友关系', cx + cw / 2, cy + 36);
+      ctx.fillStyle = '#fed7aa';
+      ctx.font = '12.5px "PingFang SC", sans-serif';
+      ctx.fillText(`确定要删除好友【${confirmRemoveFriend.nickname || '主公'}】吗？`, cx + cw / 2, cy + 76, cw - 32);
+      ctx.restore();
+      App.UI.drawButton(ctx, cx + 36, cy + ch - 52, 128, 36, '取消', {
+        r: 8, grad: ['#57534e', '#292524'], border: '#d6d3d1', fontSize: 12.5,
+      }, () => { confirmRemoveFriend = null; });
+      App.UI.drawButton(ctx, cx + cw - 164, cy + ch - 52, 128, 36, '确认删除', {
+        r: 8, grad: ['#dc2626', '#991b1b'], border: '#fef08a', fontSize: 12.5,
+      }, () => {
+        const pid = confirmRemoveFriend.playerId;
+        confirmRemoveFriend = null;
+        App.API.removeFriend(pid).then((r) => {
+          App.UI.showToast((r && r.msg) || '已删除好友', r && r.ok ? '#fbbf24' : '#f87171');
+        });
+      });
+    }
+  }
+
   App.Scenes = App.Scenes || {};
-  App.Scenes.map = { enter, render, drawTopBar, drawBottomNav };
+  App.Scenes.map = { enter, render, onDrag, drawTopBar, drawBottomNav };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

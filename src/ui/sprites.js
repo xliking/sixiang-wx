@@ -5204,8 +5204,7 @@
     ctx.save();
     if (item.kind === 'building_tag') {
       ctx.font = 'bold 10.5px "PingFang SC", "Microsoft YaHei", sans-serif';
-      const tw = ctx.measureText(item.label).width;
-      const pillW = tw + 14;
+      const pillW = item.pillW || App.UI.measureTextCached(ctx, item.label) + 14;
       const pillH = 18;
       const px = item.x - pillW / 2;
       const py = item.cy - pillH / 2;
@@ -5226,7 +5225,7 @@
     const isBossBeast = !!(isBeast && item.isBossBeast);
     const isMainBase = item.kind === 'main_base';
     ctx.font = `bold ${(isBossBeast ? 12.5 : ((isBeast || isMainBase) ? 11.5 : 10.5))}px "PingFang SC", "Microsoft YaHei", sans-serif`;
-    const textW = ctx.measureText(item.label).width;
+    const textW = item.textW != null ? item.textW : App.UI.measureTextCached(ctx, item.label);
     const barW = (isMainBase || isBossBeast) ? Math.max(108, textW + 10) : (isBeast ? Math.max(76, textW + 6) : Math.max(54, textW + 4));
     const pillW = barW + ((isMainBase || isBossBeast) ? 14 : 10);
     const pillH = (isMainBase || isBossBeast) ? 24 : (isBeast ? 22 : 21);
@@ -5287,13 +5286,12 @@
       ctx.font = 'bold 10px "PingFang SC", sans-serif';
       ctx.strokeStyle = 'rgba(0,0,0,0.92)';
       ctx.lineWidth = 2.6;
-      const joined = tags.map((t) => t.txt).join(' ');
       if (tags.length === 1) {
         ctx.strokeText(tags[0].txt, item.x, topEdge - 7);
         ctx.fillStyle = tags[0].col;
         ctx.fillText(tags[0].txt, item.x, topEdge - 7);
       } else {
-        const totalW = ctx.measureText(joined).width;
+        const totalW = App.UI.measureTextCached(ctx, tags.map((t) => t.txt).join(' '));
         let tx = item.x - totalW / 2;
         ctx.textAlign = 'left';
         tags.forEach((tg, idx) => {
@@ -5301,7 +5299,7 @@
           ctx.strokeText(seg, tx, topEdge - 7);
           ctx.fillStyle = tg.col;
           ctx.fillText(seg, tx, topEdge - 7);
-          tx += ctx.measureText(seg).width;
+          if (idx < tags.length - 1) tx += App.UI.measureTextCached(ctx, seg);
         });
       }
     }
@@ -5333,13 +5331,14 @@
       const isMainBase = it.kind === 'main_base';
       const isBldTag = it.kind === 'building_tag';
       ctx.font = `bold ${(isBossBeast ? 12.5 : ((isBeast || isMainBase) ? 11.5 : 10.5))}px "PingFang SC", "Microsoft YaHei", sans-serif`;
-      const tw = ctx.measureText(it.label).width;
+      const tw = App.UI.measureTextCached(ctx, it.label);
       const pillW = isBldTag
         ? (tw + 14)
         : (((isMainBase || isBossBeast) ? Math.max(108, tw + 10) : (isBeast ? Math.max(76, tw + 6) : Math.max(54, tw + 4))) + ((isMainBase || isBossBeast) ? 14 : 10));
       const eqExtra = (it.eqItems && it.eqItems.length > 0) ? 15 : 0;
       const pillH = isBldTag ? 18 : ((isMainBase || isBossBeast) ? 24 : (isBeast ? 22 : 21));
       plates.push(Object.assign({}, it, {
+        textW: tw,
         origX: it.x,
         cy: Math.max(58 + eqExtra, it.anchorY - pillH / 2 - 2),
         pillW,

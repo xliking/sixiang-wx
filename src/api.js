@@ -13,7 +13,9 @@
    * 本地联调默认 http://localhost:3002；微信上线改为已备案的 HTTPS 域名，
    * 并在公众平台把该域名加入 request 与 downloadFile 合法域名。
    */
-  const API_BASE = 'http://139.199.162.99:38081';
+  const API_BASE = 'https://sgz.xlike.cn';
+  // 图片/音乐等静态资源走阿里云 CDN（回源 sgz），接口与长连接仍直连 API_BASE
+  const RES_BASE = 'https://res.xlike.cn';
 
   const KEY_UID = 'sixiang_client_uid';
   const KEY_CONFIG = 'sixiang_cfg_';
@@ -161,6 +163,40 @@
       });
       return;
     }
+    if (msg.type === 'friend_req' || msg.type === 'friend_update') {
+      refreshFriends().then(() => {
+        if (App.Main && typeof App.Main.markDirty === 'function') App.Main.markDirty(400);
+        if (msg.msg && App.UI && typeof App.UI.showToast === 'function') {
+          App.UI.showToast(msg.msg, '#5eead4');
+        }
+      });
+      return;
+    }
+    if (msg.type === 'duel_invite') {
+      pendingDuelInvite = {
+        inviteId: msg.inviteId,
+        fromName: msg.fromName || '好友',
+        fromTier: msg.fromTier || '校尉III·1星',
+        expiresAt: Number(msg.expiresAt) || (Date.now() + 30000),
+      };
+      if (App.Main && typeof App.Main.markDirty === 'function') App.Main.markDirty(600);
+      return;
+    }
+    if (msg.type === 'duel_invite_cancel') {
+      if (pendingDuelInvite && (!msg.inviteId || pendingDuelInvite.inviteId === msg.inviteId)) {
+        pendingDuelInvite = null;
+        if (App.Main && typeof App.Main.markDirty === 'function') App.Main.markDirty(400);
+        if (App.UI && typeof App.UI.showToast === 'function') App.UI.showToast('对方已取消约战邀请', '#fbbf24');
+      }
+      return;
+    }
+    if (msg.type === 'duel_invite_result') {
+      if (App.UI && typeof App.UI.showToast === 'function' && msg.msg) {
+        App.UI.showToast(msg.msg, msg.accepted ? '#4ade80' : '#fbbf24');
+      }
+      if (App.Main && typeof App.Main.markDirty === 'function') App.Main.markDirty(400);
+      return;
+    }
     if (msg.type === 'kick') {
       stopPush();
       clearSession();
@@ -273,6 +309,9 @@
   let subQuotas = { stamina: 0, boss_rank: 0 };
   let subTemplates = { stamina: '', boss_rank: '' };
   let feedbacks = [];
+  let friends = [];
+  let friendRequests = [];
+  let pendingDuelInvite = null;
 
   function readWechatUidFile() {
     if (!App.Platform.isWechat || typeof wx === 'undefined' || typeof wx.getFileSystemManager !== 'function' || !wx.env || !wx.env.USER_DATA_PATH) return '';
@@ -369,6 +408,7 @@
 
   /** 需要登录的接口：自动签名；时钟漂移时先校准重试，令牌失效时自动重新登录并重试一次 */
   async function request(path, method, data, retryStage) {
+    if (App.Compliance && !App.Compliance.hasAgreed()) return null;
     if (!token && !(await ensureLogin())) return null;
     const m = method || 'GET';
     const body = data ? JSON.stringify(data) : '';
@@ -383,6 +423,7 @@
       'X-Nonce': nonce,
       'X-Sign': App.Crypto.hmacSha256Hex(sessionKey, payload),
     });
+    if (App.Compliance && !App.Compliance.hasAgreed()) return null;
     if (res && res.code === 401) {
       if (res.serverTime && !retryStage && Math.abs(clientTs - res.serverTime) > 120000) {
         timeOffset = res.serverTime - Date.now();
@@ -435,6 +476,7 @@
     startPush();
     refreshActivities();
     refreshMails();
+    refreshFriends();
     refreshSubscribe();
   }
 
@@ -471,6 +513,17 @@
     online = false;
   }
 
+  function revokeLocalConsent() {
+    logoutAccount();
+    pendingDuelInvite = null;
+    App.Platform.clearStorage(KEY_UID);
+    if (App.Platform.isWechat && wx.env && wx.env.USER_DATA_PATH && wx.getFileSystemManager) {
+      try {
+        wx.getFileSystemManager().unlinkSync(wx.env.USER_DATA_PATH + '/sixiang_client_uid.txt');
+      } catch (e) { /* 首次登录前可能还没有标识文件 */ }
+    }
+  }
+
   function ensureLogin() {
     if (token) return Promise.resolve(true);
     if (!App.Platform.isWechat) {
@@ -483,14 +536,21 @@
   }
 
   async function doLogin(deferApply) {
-    const clientUid = getOrCreateClientUid();
-    let code = 'mock_' + clientUid;
-    if (App.Platform.isWechat && typeof wx.login === 'function') {
-      code = await new Promise((resolve) => {
-        wx.login({ success: (r) => resolve(r.code || code), fail: () => resolve(code) });
-      });
+    if (App.Compliance && !App.Compliance.hasAgreed()) return false;
+    const code = await new Promise((resolve) => {
+      try {
+        wx.login({ success: (res) => resolve(res && res.code), fail: () => resolve(null) });
+      } catch (e) { resolve(null); }
+    });
+    if (!code) {
+      online = false;
+      loginError = '微信登录失败，请重试';
+      return false;
     }
+    if (App.Compliance && !App.Compliance.hasAgreed()) return false;
+    const clientUid = getOrCreateClientUid();
     const res = await publicRequest('/api/auth/wx-login', 'POST', { code, clientUid }, 0);
+    if (App.Compliance && !App.Compliance.hasAgreed()) return false;
     if (!res || !res.ok) {
       online = false;
       loginError = res && res.msg ? res.msg : '无法连接服务器，请检查网络';
@@ -579,7 +639,8 @@
   // ---------------------------------------------------------------- 远程图片资源
 
   function absoluteBase(base) {
-    return /^https?:\/\//.test(base) ? base : API_BASE + base;
+    if (/^https?:\/\//.test(base)) return base;
+    return (base.indexOf('/res/') === 0 ? RES_BASE : API_BASE) + base;
   }
 
   async function fetchAssetsManifest() {
@@ -590,6 +651,9 @@
     const m = res.changed ? { version: res.version, base: res.base, assets: res.assets } : cached;
     if (!m || !m.assets) return null;
     if (res.changed) App.Platform.saveStorage(KEY_ASSETS, m);
+    if (App.Assets && App.Assets.primeFromManifest) {
+      App.Assets.primeFromManifest(absoluteBase(m.base), m.assets);
+    }
     return m;
   }
 
@@ -621,6 +685,66 @@
     const res = await request('/api/mail/list', 'GET');
     if (res && res.ok) mails = res.mails || [];
     return mails;
+  }
+
+  // ---------------------------------------------------------------- 纯好友系统（无聊天）与好友约战
+
+  async function refreshFriends() {
+    const res = await request('/api/friend/list', 'GET');
+    if (res && res.ok) {
+      friends = res.friends || [];
+      friendRequests = res.requests || [];
+    }
+    return res;
+  }
+
+  function searchPlayers(keyword) {
+    return request('/api/friend/search?keyword=' + encodeURIComponent(String(keyword || '').trim()), 'GET');
+  }
+
+  async function sendFriendRequest(playerId) {
+    const res = await request('/api/friend/request', 'POST', { playerId: Number(playerId) });
+    if (res && res.ok) refreshFriends();
+    return res;
+  }
+
+  async function respondFriendRequest(requestId, accept) {
+    const res = await request('/api/friend/respond', 'POST', { requestId: Number(requestId), accept: !!accept });
+    if (res && res.ok) refreshFriends();
+    return res;
+  }
+
+  async function removeFriend(playerId) {
+    const res = await request('/api/friend/remove', 'POST', { playerId: Number(playerId) });
+    if (res && res.ok) refreshFriends();
+    return res;
+  }
+
+  function inviteFriendDuel(friendPlayerId) {
+    return request('/api/duel/invite', 'POST', { friendPlayerId: Number(friendPlayerId) });
+  }
+
+  async function respondDuelInvite(inviteId, accept) {
+    pendingDuelInvite = null;
+    const res = await request('/api/duel/invite/respond', 'POST', { inviteId, accept: !!accept });
+    return res;
+  }
+
+  function cancelDuelInvite(inviteId) {
+    return request('/api/duel/invite/cancel', 'POST', { inviteId: inviteId || null });
+  }
+
+  function getPendingDuelInvite() {
+    if (!pendingDuelInvite) return null;
+    if (Date.now() >= pendingDuelInvite.expiresAt) {
+      pendingDuelInvite = null;
+      return null;
+    }
+    return pendingDuelInvite;
+  }
+
+  function clearPendingDuelInvite() {
+    pendingDuelInvite = null;
   }
 
   function markMailRead(id) {
@@ -740,6 +864,7 @@
 
   /** 启动：配置、资源清单、登录并行/按端发起，按 Config -> Assets -> State 顺序安全落地 */
   async function boot() {
+    if (App.Compliance && !App.Compliance.hasAgreed()) return false;
     if (!App.Platform.isWechat) {
       const [cfgOk, assetMan] = await Promise.all([
         loadConfig(),
@@ -790,12 +915,14 @@
     startPush();
     refreshActivities();
     refreshMails();
+    refreshFriends();
     refreshSubscribe();
     return true;
   }
 
   App.API = {
     API_BASE,
+    RES_BASE,
     isOnline: () => online,
     isPushConnected: () => pushConnected,
     isLoggedIn: () => !!token,
@@ -806,6 +933,7 @@
     loginAccount,
     registerAccount,
     logoutAccount,
+    revokeLocalConsent,
     checkSyncNow,
     post: (path, data) => request(path, 'POST', data || {}),
     get: (path) => request(path, 'GET'),
@@ -821,6 +949,18 @@
     getMails: () => mails,
     getActivities: () => activities,
     getFeedbacks: () => feedbacks,
+    refreshFriends,
+    searchPlayers,
+    sendFriendRequest,
+    respondFriendRequest,
+    removeFriend,
+    inviteFriendDuel,
+    respondDuelInvite,
+    cancelDuelInvite,
+    getFriends: () => friends,
+    getFriendRequests: () => friendRequests,
+    getPendingDuelInvite,
+    clearPendingDuelInvite,
     hasUnclaimedMail: () => mails.some((m) => m.status === 0 || (m.status < 2 && m.attachments && m.attachments.length)),
     markMailRead,
     claimMail,

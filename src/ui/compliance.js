@@ -1,7 +1,7 @@
 (function (root) {
   const App = (root.SiXiang = root.SiXiang || {});
 
-  // 本地隐私授权存储键（版本号升级时可触发重新确认）
+  // 仅供浏览器预览。微信小游戏的授权状态由微信管理。
   const KEY_PRIVACY_AGREED = 'sixiang_privacy_agreed_v1';
 
   // 国家新闻出版署标准 48 字《健康游戏忠告》（一字不差）
@@ -23,7 +23,7 @@
         },
         {
           h: '二、我们如何收集与使用信息（最小必要原则）',
-          p: '1. 登录凭证与云端护档：在您点击“同意”本指引后，我们将调用微信登录接口（wx.login）获取临时登录凭证并生成平台匿名标识（OpenID），仅用于在开发者服务端为您创建、读取和实时同步游戏存档（阵营、等级、武将、神兽、关卡与演武进度），防止更换设备或清理微信缓存导致进度丢失。\n2. 主动输入的交互文本：当您主动起名或修改主公名号、提交体验反馈、申请创建联盟或编辑联盟公告时，相关文本会加密传输至服务端完成业务处理与合规内容审核。\n3. 剪贴板写入（仅您主动点击时触发）：仅当您在“系统设置”或“邀请好友”页主动点击“复制主公 ID / 邀请码”按钮时，才会调用 wx.setClipboardData 写入对应编码；我们绝不会在后台静默读取您的剪贴板内容。\n4. 本地存储与静态缓存：我们使用微信本地存储与小游戏用户目录保存您的音量、震动、画质开关及静态数值配置、美术贴图缓存，以提升加载速度并节省您的移动数据流量。\n5. 激励视频广告说明：本游戏为纯免费无内购休闲策略小游戏，不包含任何充值付费功能；若后续接入微信官方流量主广告组件，广告展示由腾讯微信平台提供并适用微信官方隐私政策。',
+          p: '1. 登录凭证与云端护档：在您点击“同意”本指引后，我们将调用微信登录接口（wx.login）获取临时登录凭证并生成平台匿名标识，仅用于在开发者服务端为您创建、读取和实时同步游戏存档（阵营、等级、武将、神兽、关卡与演武进度），防止更换设备或清理微信缓存导致进度丢失。\n2. 主动输入的交互文本：当您主动起名或修改主公名号、提交体验反馈、申请创建联盟或编辑联盟公告时，相关文本会加密传输至服务端完成业务处理与合规内容审核。\n3. 剪贴板写入（仅您主动点击时触发）：仅当您在“系统设置”或“邀请好友”页主动点击“复制主公 ID / 邀请码”按钮时，才会调用 wx.setClipboardData 写入对应编码；我们绝不会在后台静默读取您的剪贴板内容。\n4. 本地存储与静态缓存：我们使用微信本地存储与小游戏用户目录保存您的音量、震动、画质开关及静态数值配置、美术贴图缓存，以提升加载速度并节省您的移动数据流量。\n5. 激励视频广告说明：本游戏为纯免费无内购休闲策略小游戏，不包含任何充值付费功能；若后续接入微信官方流量主广告组件，广告展示由腾讯微信平台提供并适用微信官方隐私政策。',
         },
         {
           h: '三、我们承诺绝不收集的敏感权限',
@@ -50,7 +50,7 @@
       sections: [
         {
           h: '一、协议确认与服务说明',
-          p: '《群英志》是一款国风题材横版策略攻防闯关休闲小游戏。当您点击同意并进入游戏，即表示您已充分阅读、理解并同意遵守本协议全部条款。若您不同意本协议任何内容，请点击“暂不同意”并停止使用。',
+          p: '《群英志》是一款国风题材横版策略攻防闯关休闲小游戏。当您点击“同意”并进入游戏，即表示您已阅读、理解并同意遵守本协议。若您不同意，请点击“拒绝”，游戏将停留在登录前的页面。',
         },
         {
           h: '二、账号规则与云端权威存档',
@@ -105,7 +105,9 @@
   let maxScrollY = 0;
 
   let onAgreedCallback = null;
-  let pendingWxResolve = null;
+  let wxRequest = null;
+  let authorizationError = '';
+  let termsChecked = false;
 
   function markDirty() {
     if (App.Main && typeof App.Main.markDirty === 'function') App.Main.markDirty(350);
@@ -113,87 +115,108 @@
 
   function init(onAgreeCb) {
     onAgreedCallback = onAgreeCb || null;
-    agreed = !!App.Platform.loadStorage(KEY_PRIVACY_AGREED);
-
-    // 接入微信官方原生隐私授权事件钩子（基础库 >= 2.32.3）
-    if (App.Platform.isWechat && typeof wx !== 'undefined') {
-      try {
-        if (typeof wx.onNeedPrivacyAuthorization === 'function') {
-          wx.onNeedPrivacyAuthorization((resolve) => {
-            pendingWxResolve = resolve;
-            if (agreed) {
-              try { resolve({ event: 'agree' }); } catch (e) {}
-              pendingWxResolve = null;
-            } else {
-              gateOpen = true;
-              declinedIdle = false;
-              markDirty();
-            }
-          });
-        }
-        if (typeof wx.getPrivacySetting === 'function') {
-          wx.getPrivacySetting({
-            success: (res) => {
-              if (res && res.needAuthorization) {
-                agreed = false;
-                gateOpen = true;
-                declinedIdle = false;
-                markDirty();
-              }
-            },
-          });
-        }
-      } catch (e) {}
-    }
-
-    if (agreed) {
-      gateOpen = false;
-      if (onAgreedCallback) onAgreedCallback();
-    } else {
-      gateOpen = true;
+    // 微信可能直接返回授权成功。每次启动都先等玩家点击登录，再向微信请求授权。
+    if (App.Platform.isWechat) {
+      agreed = false;
+      termsChecked = false;
+      wxRequest = null;
+      authorizationError = '';
       declinedIdle = false;
       markDirty();
+      return;
     }
+    openGate();
   }
 
-  function handleAgree() {
+  function enterGame() {
+    if (agreed) return;
     agreed = true;
     gateOpen = false;
     declinedIdle = false;
-    App.Platform.saveStorage(KEY_PRIVACY_AGREED, { v: 1, at: Date.now() });
-
-    if (pendingWxResolve) {
-      try { pendingWxResolve({ event: 'agree' }); } catch (e) {}
-      pendingWxResolve = null;
-    } else if (App.Platform.isWechat && typeof wx !== 'undefined' && typeof wx.requirePrivacyAuthorize === 'function') {
-      try { wx.requirePrivacyAuthorize({ success: () => {}, fail: () => {} }); } catch (e) {}
-    }
-
     markDirty();
     if (onAgreedCallback) onAgreedCallback();
   }
 
-  function handleDecline() {
-    gateOpen = false;
-    declinedIdle = true;
-    if (pendingWxResolve) {
-      try { pendingWxResolve({ event: 'disagree' }); } catch (e) {}
-      pendingWxResolve = null;
+  function openGate() {
+    if (agreed || gateOpen || docModalOpen || revokeConfirmOpen || wxRequest) return;
+    declinedIdle = false;
+    authorizationError = '';
+    if (!App.Platform.isWechat) {
+      if (App.Platform.loadStorage(KEY_PRIVACY_AGREED)) enterGame();
+      else {
+        gateOpen = true;
+        markDirty();
+      }
+      return;
     }
-    if (App.UI && App.UI.showToast) {
-      App.UI.showToast('您已选择暂不同意，同意前不会连接服务器或收集任何信息', '#fde68a');
+    if (!termsChecked) {
+      authorizationError = '请先阅读并勾选下方协议';
+      markDirty();
+      return;
+    }
+    if (typeof wx === 'undefined' || typeof wx.requirePrivacyAuthorize !== 'function' ||
+        typeof wx.openPrivacyContract !== 'function') {
+      authorizationError = '当前微信版本不支持隐私授权，请更新微信后重试';
+      declinedIdle = true;
+      markDirty();
+      return;
+    }
+
+    // 微信《小游戏隐私合规开发指南》2.2.2。原生组件负责展示与上报，已授权时直接成功。
+    const request = {
+      success() {
+        if (wxRequest !== request) return;
+        wxRequest = null;
+        enterGame();
+      },
+      fail() {
+        if (wxRequest !== request) return;
+        wxRequest = null;
+        termsChecked = false;
+        declinedIdle = true;
+        authorizationError = '微信隐私授权未完成，未登录游戏。可稍后重试或退出。';
+        markDirty();
+      },
+    };
+    wxRequest = request;
+    try {
+      wx.requirePrivacyAuthorize(request);
+    } catch (e) {
+      request.fail();
     }
     markDirty();
   }
 
+  function handleWebChoice(accept) {
+    if (App.Platform.isWechat || !gateOpen || docModalOpen) return;
+    gateOpen = false;
+    if (accept) {
+      App.Platform.saveStorage(KEY_PRIVACY_AGREED, { v: 1, at: Date.now() });
+      enterGame();
+    } else {
+      declinedIdle = true;
+      markDirty();
+    }
+  }
+
+  function confirmRevoke() {
+    if (!agreed || gateOpen) return;
+    revokeConfirmOpen = true;
+    markDirty();
+  }
+
   function revokeConsentAndReset() {
+    if (!revokeConfirmOpen) return;
     agreed = false;
+    termsChecked = false;
+    authorizationError = '';
     revokeConfirmOpen = false;
     docModalOpen = false;
-    gateOpen = true;
-    declinedIdle = false;
+    gateOpen = false;
+    declinedIdle = true;
     App.Platform.clearStorage(KEY_PRIVACY_AGREED);
-    App.Platform.clearStorage('sixiang_client_uid');
+    App.Platform.clearStorage('sixiang_pending_inviter');
+    App.API.revokeLocalConsent();
     if (App.UI && App.UI.closeExchangeModal) App.UI.closeExchangeModal();
     if (App.Scenes && App.Scenes.settings && App.Scenes.settings.closeBattleModal) {
       App.Scenes.settings.closeBattleModal();
@@ -202,18 +225,18 @@
       App.Main.goScene('loading');
     }
     if (App.UI && App.UI.showToast) {
-      App.UI.showToast('已撤回本地隐私授权并清理标识缓存', '#fde68a');
+      App.UI.showToast('已撤回本地授权并退出登录', '#fde68a');
     }
     markDirty();
   }
 
-  function openGate() {
-    gateOpen = true;
-    declinedIdle = false;
-    markDirty();
-  }
-
   function openDoc(tab) {
+    if (tab === 'privacy' && App.Platform.isWechat) {
+      App.Platform.openWechatPrivacyContract(() => {
+        App.UI.showToast('微信隐私保护指引暂时无法打开，请稍后重试', '#fde68a');
+      });
+      return;
+    }
     currentTab = DOCS[tab] ? tab : 'privacy';
     scrollY = 0;
     docModalOpen = true;
@@ -333,8 +356,204 @@
     ctx.restore();
   }
 
-  // ==================== 1. 首次启动《隐私与服务协议》授权门禁弹窗 ====================
-  function drawGateModal(ctx) {
+  // 勾选、查阅与登录分属不同的点击区域。只在登录按钮回调里请求微信原生授权。
+  function drawWechatLogin(ctx, time) {
+    if (!App.Platform.isWechat || agreed || wxRequest) return;
+    const cx = App.Platform.LOGICAL_W / 2;
+    const t = time || 0;
+
+    // 1. 精致醒目的翡翠鎏金「微信登录」主按钮（紧凑按钮体 + 清晰大字）
+    const bw = 240;
+    const bh = 54;
+    const bx = Math.round(cx - bw / 2);
+    const by = 368;
+    const r = 13;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.8);
+
+    ctx.save();
+    // 呼吸氛围背光
+    const halo = ctx.createRadialGradient(cx, by + bh / 2, 18, cx, by + bh / 2, 152);
+    halo.addColorStop(0, `rgba(34, 197, 94, ${0.22 + pulse * 0.12})`);
+    halo.addColorStop(0.55, `rgba(245, 198, 108, ${0.10 + pulse * 0.06})`);
+    halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, by + bh / 2, 152, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 按钮零模糊双层投影 + 翡翠厚涂渐变底板（规避移动端 Canvas shadowBlur 逐帧高斯模糊耗 CPU）
+    App.UI.roundRect(ctx, bx - 1, by + 5, bw + 2, bh, r + 1);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.fill();
+    const btnG = ctx.createLinearGradient(bx, by, bx, by + bh);
+    btnG.addColorStop(0, '#22b573');
+    btnG.addColorStop(0.48, '#118a57');
+    btnG.addColorStop(1, '#07573b');
+    App.UI.roundRect(ctx, bx, by, bw, bh, r);
+    ctx.fillStyle = btnG;
+    ctx.fill();
+
+    // 上半部琉璃高光光泽
+    App.UI.roundRect(ctx, bx + 2.5, by + 2, bw - 5, bh * 0.44, r - 2);
+    const glossG = ctx.createLinearGradient(bx, by + 2, bx, by + bh * 0.46);
+    glossG.addColorStop(0, 'rgba(255, 255, 255, 0.26)');
+    glossG.addColorStop(1, 'rgba(255, 255, 255, 0.02)');
+    ctx.fillStyle = glossG;
+    ctx.fill();
+
+    // 底部暗玉立体收边
+    App.UI.roundRect(ctx, bx + 2.5, by + bh - 8.5, bw - 5, 7, 3.5);
+    ctx.fillStyle = 'rgba(3, 30, 20, 0.34)';
+    ctx.fill();
+
+    // 外鎏金边框 + 内细金线
+    const borderG = ctx.createLinearGradient(bx, by, bx, by + bh);
+    borderG.addColorStop(0, '#fef08a');
+    borderG.addColorStop(0.5, '#f5c451');
+    borderG.addColorStop(1, '#b4741f');
+    App.UI.roundRect(ctx, bx, by, bw, bh, r);
+    ctx.strokeStyle = borderG;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    App.UI.roundRect(ctx, bx + 3.5, by + 3.5, bw - 7, bh - 7, r - 2.5);
+    ctx.strokeStyle = 'rgba(254, 249, 195, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // 左右鎏金菱形铆钉装饰
+    const drawDiamond = (dx, dy, s) => {
+      ctx.beginPath();
+      ctx.moveTo(dx, dy - s);
+      ctx.lineTo(dx + s, dy);
+      ctx.lineTo(dx, dy + s);
+      ctx.lineTo(dx - s, dy);
+      ctx.closePath();
+      ctx.fillStyle = '#fde68a';
+      ctx.fill();
+    };
+    drawDiamond(bx + 14, by + bh / 2, 3.4);
+    drawDiamond(bx + bw - 14, by + bh / 2, 3.4);
+
+    // 微信双气泡矢量图标
+    const iconX = cx - 56;
+    const iconY = by + bh / 2;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(iconX - 3.6, iconY - 2.8, 9.6, 7.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(iconX - 9, iconY + 2.8);
+    ctx.lineTo(iconX - 11.8, iconY + 7.2);
+    ctx.lineTo(iconX - 4.4, iconY + 4.4);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#d1fae5';
+    ctx.beginPath();
+    ctx.ellipse(iconX + 5.4, iconY + 3.6, 7.6, 6.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(iconX + 9, iconY + 8);
+    ctx.lineTo(iconX + 11.8, iconY + 11.6);
+    ctx.lineTo(iconX + 5.4, iconY + 9);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#0e7449';
+    ctx.beginPath();
+    ctx.arc(iconX - 6.8, iconY - 3.6, 1.3, 0, Math.PI * 2);
+    ctx.arc(iconX - 0.5, iconY - 3.6, 1.3, 0, Math.PI * 2);
+    ctx.arc(iconX + 3.2, iconY + 2.9, 1.15, 0, Math.PI * 2);
+    ctx.arc(iconX + 7.8, iconY + 2.9, 1.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 按钮主文案（落在按钮命中区域中央，零高斯模糊清晰阴影）
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 21px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = 'rgba(2, 34, 22, 0.65)';
+    ctx.fillText('微信登录', cx + 16, by + bh / 2 + 2);
+    ctx.fillStyle = '#fffef5';
+    ctx.fillText('微信登录', cx + 16, by + bh / 2 + 0.5);
+    ctx.restore();
+
+    App.UI.addHit(bx, by, bw, bh, openGate);
+
+    // 2. 协议勾选与查阅胶囊条（动态测量文字宽度紧凑排版，放大字号，消除多余空白）
+    const rowY = by + bh + 40;
+    const cbSize = 26;
+    const cbGap = 10;
+    const segGap = 2;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.font = '21px "PingFang SC", sans-serif';
+    const wAgree = ctx.measureText('我已阅读并同意').width;
+    const wAnd = ctx.measureText('和').width;
+    ctx.font = 'bold 21px "PingFang SC", sans-serif';
+    const wTerms = ctx.measureText('《用户服务协议》').width;
+    const wPrivacy = ctx.measureText('《隐私保护指引》').width;
+
+    const totalW = cbSize + cbGap + wAgree + segGap + wTerms + segGap + wAnd + segGap + wPrivacy;
+    const pillPadX = 22;
+    const pillW = Math.round(totalW + pillPadX * 2);
+    const pillH = 48;
+    const startX = cx - totalW / 2;
+
+    App.UI.roundRect(ctx, cx - pillW / 2, rowY - pillH / 2, pillW, pillH, pillH / 2);
+    ctx.fillStyle = 'rgba(15, 8, 4, 0.68)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(218, 170, 82, 0.36)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // 勾选框
+    App.UI.roundRect(ctx, startX, rowY - cbSize / 2, cbSize, cbSize, 6);
+    ctx.fillStyle = termsChecked ? '#148356' : 'rgba(32, 17, 9, 0.88)';
+    ctx.fill();
+    ctx.strokeStyle = termsChecked ? '#86efac' : '#f5d487';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    if (termsChecked) {
+      ctx.beginPath();
+      ctx.moveTo(startX + 6, rowY);
+      ctx.lineTo(startX + 11.5, rowY + 6);
+      ctx.lineTo(startX + 20, rowY - 6);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+    }
+
+    const agreeStartX = startX + cbSize + cbGap;
+    const termsStartX = agreeStartX + wAgree + segGap;
+    const andStartX = termsStartX + wTerms + segGap;
+    const privacyStartX = andStartX + wAnd + segGap;
+
+    ctx.font = '21px "PingFang SC", sans-serif';
+    ctx.fillStyle = '#f9edd4';
+    ctx.fillText('我已阅读并同意', agreeStartX + wAgree / 2, rowY + 0.5);
+    ctx.fillText('和', andStartX + wAnd / 2, rowY + 0.5);
+
+    ctx.font = 'bold 21px "PingFang SC", sans-serif';
+    ctx.fillStyle = '#fde68a';
+    ctx.fillText('《用户服务协议》', termsStartX + wTerms / 2, rowY + 0.5);
+    ctx.fillText('《隐私保护指引》', privacyStartX + wPrivacy / 2, rowY + 0.5);
+    ctx.restore();
+
+    App.UI.addHit(startX - 12, rowY - 26, cbSize + cbGap + wAgree + 14, 52, () => {
+      if (wxRequest || agreed || docModalOpen) return;
+      termsChecked = !termsChecked;
+      authorizationError = '';
+      markDirty();
+    });
+    App.UI.addHit(termsStartX, rowY - 26, wTerms, 52, () => openDoc('terms'));
+    App.UI.addHit(privacyStartX, rowY - 26, wPrivacy + 12, 52, () => openDoc('privacy'));
+  }
+
+  // 仅浏览器预览使用本地协议弹窗。
+  function drawWebGateModal(ctx) {
     const W = App.Platform.LOGICAL_W;
     const H = App.Platform.LOGICAL_H;
 
@@ -344,7 +563,7 @@
     App.Platform.fillScreen(ctx);
     ctx.restore();
 
-    const pw = 548, ph = 340;
+    const pw = 680, ph = 434;
     const px = Math.round((W - pw) / 2), py = Math.round((H - ph) / 2);
 
     ctx.save();
@@ -415,16 +634,16 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 15.5px "PingFang SC", "STKaiti", serif';
+    ctx.font = 'bold 18px "PingFang SC", "STKaiti", serif';
     ctx.fillText('用户服务协议与隐私保护指引', px + pw / 2, hy + hh / 2 + 0.5);
     // 两侧菱形金饰
     ctx.fillStyle = '#d8a448';
     ctx.font = '10px sans-serif';
-    ctx.fillText('◆', px + pw / 2 - 118, hy + hh / 2 + 0.5);
-    ctx.fillText('◆', px + pw / 2 + 118, hy + hh / 2 + 0.5);
+    ctx.fillText('◆', px + pw / 2 - 166, hy + hh / 2 + 0.5);
+    ctx.fillText('◆', px + pw / 2 + 166, hy + hh / 2 + 0.5);
 
     // 内容宣纸内卡片
-    const bx = px + 18, by = py + 56, bw = pw - 36, bh = 166;
+    const bx = px + 18, by = py + 56, bw = pw - 36, bh = 230;
     const cardG = ctx.createLinearGradient(bx, by, bx, by + bh);
     cardG.addColorStop(0, '#fffdf7');
     cardG.addColorStop(1, '#faf1dc');
@@ -438,8 +657,8 @@
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#451a03';
-    ctx.font = 'bold 12px "PingFang SC", sans-serif';
-    ctx.fillText('欢迎主公莅临《群英志》！在开始体验前，请您审阅并知悉：', bx + 14, by + 18);
+    ctx.font = 'bold 16px "PingFang SC", sans-serif';
+    ctx.fillText('欢迎来到《群英志》。请先阅读下方协议和指引，了解我们如何使用您的信息。', bx + 14, by + 20, bw - 28);
 
     // 渐变细金分割线
     const divG = ctx.createLinearGradient(bx + 14, 0, bx + bw - 14, 0);
@@ -447,47 +666,47 @@
     divG.addColorStop(0.7, 'rgba(196, 146, 68, 0.20)');
     divG.addColorStop(1, 'rgba(196, 146, 68, 0)');
     ctx.fillStyle = divG;
-    ctx.fillRect(bx + 14, by + 30, bw - 28, 1);
+    ctx.fillRect(bx + 14, by + 35, bw - 28, 1);
 
     // 3 条结构化条款（左侧圆章序号 + 正文）
     const bullets = [
-      '云端存档保护：在您同意后，我们将通过微信登录标识（OpenID）为您建立并实时同步云端游戏进度，同意前不会发起登录或收集任何个人信息。',
-      '交互与缓存：仅在您主动起名、提交反馈或点击复制 ID 时使用键盘输入与剪贴板写入，并在本地缓存静态配置与图片以节省您的流量。',
-      '纯免费与隐私安全：本作为无内购充值的纯免费策略小游戏，绝不收集手机号、通讯录、精确位置、相册或麦克风等无关敏感权限。',
+      '同意后，您可以使用游戏账号登录。我们会在服务器保存并同步您的角色和游戏进度。',
+      '您设置的主公名号、联盟信息和战绩可展示给其他玩家。您主动提交的反馈用于排查问题和改进游戏。',
+      '仅在您点击复制时，我们才会将主公 ID 或邀请码写入剪贴板，方便添加好友或邀请他人。我们不会读取剪贴板内容。',
     ];
-    let curY = by + 46;
+    let curY = by + 54;
     bullets.forEach((line, idx) => {
       // 序号古风圆章
-      const sx = bx + 22, sy = curY + 2;
-      const sealG = ctx.createLinearGradient(sx, sy - 8, sx, sy + 8);
+      const sx = bx + 24, sy = curY + 2;
+      const sealG = ctx.createLinearGradient(sx, sy - 9, sx, sy + 9);
       sealG.addColorStop(0, '#c26a1b');
       sealG.addColorStop(1, '#853810');
       ctx.beginPath();
-      ctx.arc(sx, sy, 8, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 9.5, 0, Math.PI * 2);
       ctx.fillStyle = sealG;
       ctx.fill();
       ctx.strokeStyle = '#fde68a';
-      ctx.lineWidth = 0.9;
+      ctx.lineWidth = 1;
       ctx.stroke();
       ctx.fillStyle = '#fffbeb';
-      ctx.font = 'bold 9.5px sans-serif';
+      ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(idx + 1), sx, sy + 0.5);
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      ctx.font = '11.5px "PingFang SC", sans-serif';
+      ctx.font = '16px "PingFang SC", sans-serif';
       ctx.fillStyle = '#5c3a21';
-      curY = App.UI.drawWrappedText(ctx, line, bx + 37, curY + 6, bw - 50, 17, 'left') + 5;
+      curY = App.UI.drawWrappedText(ctx, line, bx + 41, curY + 7, bw - 54, 22, 'left') + 6;
     });
 
     // 协议全文轻量淡金胶囊链接（不与底部主按钮抢视觉）
-    const linkY = py + 232;
-    const tabW = 148, tabH = 24, tabGap = 16;
+    const linkY = py + 296;
+    const tabW = 270, tabH = 38, tabGap = 16;
     const startX = px + Math.round((pw - (tabW * 2 + tabGap)) / 2);
     const drawLinkPill = (lx, label, docKey) => {
-      App.UI.roundRect(ctx, lx, linkY, tabW, tabH, 12);
+      App.UI.roundRect(ctx, lx, linkY, tabW, tabH, 15);
       ctx.fillStyle = 'rgba(180, 120, 42, 0.11)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(168, 108, 36, 0.55)';
@@ -495,26 +714,26 @@
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#7c3412';
-      ctx.font = 'bold 11px "PingFang SC", sans-serif';
-      ctx.fillText(`${label} ›`, lx + tabW / 2, linkY + tabH / 2 + 0.5);
+      ctx.fillStyle = '#174b73';
+      ctx.font = 'bold 15px "PingFang SC", sans-serif';
+      ctx.fillText(`${label} ›`, lx + tabW / 2, linkY + tabH / 2 + 0.5, tabW - 14);
       App.UI.addHit(lx, linkY - 2, tabW, tabH + 4, () => openDoc(docKey));
     };
-    drawLinkPill(startX, '查阅《用户服务协议》', 'terms');
-    drawLinkPill(startX + tabW + tabGap, '查阅《隐私保护指引》', 'privacy');
+    drawLinkPill(startX, '《用户服务协议》', 'terms');
+    drawLinkPill(startX + tabW + tabGap, '《隐私保护指引》', 'privacy');
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#8c5828';
-    ctx.font = '10.5px "PingFang SC", sans-serif';
-    ctx.fillText('点击“同意并进入游戏”，即表示您已阅读并同意上述协议与指引', px + pw / 2, py + 270);
+    ctx.fillStyle = '#633b1d';
+    ctx.font = '14px "PingFang SC", sans-serif';
+    ctx.fillText('点击“同意”即表示您已阅读并同意上述协议和指引。', px + pw / 2, py + 353, pw - 36);
 
     // 底部双按钮：左柔和宣纸次按钮，右朱砂鎏金主按钮
-    const btnY = py + 287;
-    const declineW = 112, agreeW = 156, btnH = 34, btnGap = 18;
+    const btnY = py + 374;
+    const declineW = 182, agreeW = 182, btnH = 46, btnGap = 22;
     const btnStartX = px + Math.round((pw - (declineW + btnGap + agreeW)) / 2);
 
-    // 暂不同意（柔和暖金次级按钮，与卷轴配色统一）
+    // 拒绝
     const decG = ctx.createLinearGradient(btnStartX, btnY, btnStartX, btnY + btnH);
     decG.addColorStop(0, '#efe1c6');
     decG.addColorStop(1, '#dbc49d');
@@ -525,11 +744,11 @@
     ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.fillStyle = '#5c3b1e';
-    ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
-    ctx.fillText('暂不同意', btnStartX + declineW / 2, btnY + btnH / 2 + 0.5);
-    App.UI.addHit(btnStartX, btnY, declineW, btnH, handleDecline);
+    ctx.font = 'bold 17px "PingFang SC", sans-serif';
+    ctx.fillText('拒绝', btnStartX + declineW / 2, btnY + btnH / 2 + 0.5);
+    App.UI.addHit(btnStartX, btnY, declineW, btnH, () => handleWebChoice(false));
 
-    // 同意并进入游戏（朱砂鎏金立体主按钮）
+    // 同意
     const agreeX = btnStartX + declineW + btnGap;
     ctx.save();
     ctx.shadowColor = 'rgba(124, 45, 18, 0.35)';
@@ -556,9 +775,9 @@
     ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.fillStyle = '#fffbeb';
-    ctx.font = 'bold 13px "PingFang SC", sans-serif';
-    ctx.fillText('同意并进入游戏', agreeX + agreeW / 2, btnY + btnH / 2 + 0.5);
-    App.UI.addHit(agreeX, btnY, agreeW, btnH, handleAgree);
+    ctx.font = 'bold 17px "PingFang SC", sans-serif';
+    ctx.fillText('同意', agreeX + agreeW / 2, btnY + btnH / 2 + 0.5);
+    App.UI.addHit(agreeX, btnY, agreeW, btnH, () => handleWebChoice(true));
 
     ctx.restore();
   }
@@ -594,11 +813,7 @@
         border: isCur ? '#fef08a' : '#a16207',
         fontSize: 12.5,
       }, () => {
-        if (currentTab !== tk) {
-          currentTab = tk;
-          scrollY = 0;
-          markDirty();
-        }
+        if (currentTab !== tk) openDoc(tk);
       });
     });
 
@@ -681,24 +896,10 @@
 
     // 底部功能操作栏
     const footY = py + ph - 48;
-    if (currentTab === 'privacy' && App.Platform.isWechat && App.Platform.openWechatPrivacyContract) {
-      App.UI.drawButton(ctx, vx, footY, 168, 36, '微信官方备案隐私指引', {
-        r: 8, bg: '#5c3a1e', border: '#d4a34b', fontSize: 11.5,
-      }, () => {
-        App.Platform.openWechatPrivacyContract(() => {
-          App.UI.showToast('当前展示即为完整《用户隐私保护指引》', '#fde68a');
-        });
-      });
-    }
-
     if (currentTab === 'privacy' && agreed && !gateOpen) {
-      const rx = (App.Platform.isWechat && App.Platform.openWechatPrivacyContract) ? (vx + 178) : vx;
-      App.UI.drawButton(ctx, rx, footY, 174, 36, '撤回授权并清理缓存', {
+      App.UI.drawButton(ctx, vx, footY, 174, 36, '撤回本地授权', {
         r: 8, bg: '#7f1d1d', border: '#fca5a5', fontSize: 11.5,
-      }, () => {
-        revokeConfirmOpen = true;
-        markDirty();
-      });
+      }, confirmRevoke);
     }
 
     // 翻页辅助按钮 + 确定返回
@@ -740,7 +941,8 @@
     ctx.font = '12.5px "PingFang SC", sans-serif';
     App.UI.drawWrappedText(
       ctx,
-      '撤回后将立即清除本地授权状态与设备标识缓存，并返回首屏暂停连接服务器（您的微信云端角色存档仍安全保留，下次重新授权即可恢复）。',
+      '撤回后将退出登录，清除本机的协议确认记录和客户端标识，停止同步。云端存档会保留。' +
+        (App.Platform.isWechat ? '此操作不会更改微信端的授权记录，微信权限可在小游戏设置中管理。' : ''),
       px + 24,
       py + 74,
       pw - 48,
@@ -763,8 +965,8 @@
       drawRevokeConfirmModal(ctx);
     } else if (docModalOpen) {
       drawDocReaderModal(ctx);
-    } else if (gateOpen) {
-      drawGateModal(ctx);
+    } else if (!App.Platform.isWechat && gateOpen) {
+      drawWebGateModal(ctx);
     }
   }
 
@@ -772,10 +974,14 @@
     HEALTH_ADVICE_LINES,
     init,
     hasAgreed: () => agreed,
+    isChecking: () => !!wxRequest,
+    getAuthorizationError: () => authorizationError,
     isDeclinedIdle: () => declinedIdle && !agreed,
     isOpen,
     openGate,
+    drawWechatLogin,
     openDoc,
+    confirmRevoke,
     closeDoc,
     onDrag,
     drawAgeBadge,

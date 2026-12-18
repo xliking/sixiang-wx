@@ -101,6 +101,27 @@
     });
   }
 
+  function drawImageCover(ctx, img, dx, dy, dw, dh) {
+    if (!img) return;
+    const iw = img.naturalWidth || img.width || 0;
+    const ih = img.naturalHeight || img.height || 0;
+    if (!iw || !ih) {
+      ctx.drawImage(img, dx, dy, dw, dh);
+      return;
+    }
+    const sRatio = iw / ih;
+    const dRatio = dw / dh;
+    let sx = 0, sy = 0, sw = iw, sh = ih;
+    if (sRatio > dRatio) {
+      sw = ih * dRatio;
+      sx = (iw - sw) / 2;
+    } else {
+      sh = iw / dRatio;
+      sy = (ih - sh) / 2;
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+  }
+
   function todayKey() {
     const d = new Date(App.API.now());
     return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
@@ -117,14 +138,14 @@
     App.Platform.fillScreen(ctx);
     App.Scenes.map.drawTopBar(ctx);
 
-    // 左侧竖排筛选栏（奇战秘境 / 神魔渡劫 / 神兽神魔）
-    const sideX = PX, sideW = 138, panelY = 58, panelH = 474;
+    // 左侧竖排筛选栏（奇战秘境 / 神魔渡劫 / 神兽神魔，大按钮易点）
+    const sideX = PX, sideW = 156, panelY = 58, panelH = 474;
     App.UI.drawPanel(ctx, sideX, panelY, sideW, panelH, { r: 12, bg: '#3b1c0c', border: '#b4823c', lineWidth: 1.8 });
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 13.5px "PingFang SC", serif';
-    ctx.fillText(chaosPick ? '混沌四象坛' : '九州征战秘境', sideX + sideW / 2, panelY + 26);
+    ctx.font = 'bold 14px "PingFang SC", serif';
+    ctx.fillText(chaosPick ? '混沌四象坛' : '九州征战秘境', sideX + sideW / 2, panelY + 26, sideW - 12);
     ctx.restore();
 
     const chTabs = [
@@ -134,13 +155,13 @@
     ];
     chTabs.forEach((tb, idx) => {
       const act = !chaosPick && subTab === tb.id;
-      const by = panelY + 46 + idx * 48;
-      App.UI.drawButton(ctx, sideX + 8, by, sideW - 16, 40, tb.label, {
-        r: 8,
+      const by = panelY + 52 + idx * 64;
+      App.UI.drawButton(ctx, sideX + 8, by, sideW - 16, 54, tb.label, {
+        r: 9,
         grad: act ? tb.grad : ['#291308', '#1f0e06'],
-        border: act ? tb.border : 'rgba(212, 163, 75, 0.35)',
+        border: act ? tb.border : 'rgba(212, 163, 75, 0.42)',
         color: act ? '#fffbeb' : '#e7d5b8',
-        fontSize: 12,
+        fontSize: 13.5,
       }, () => {
         chaosPick = false;
         subTab = tb.id;
@@ -149,7 +170,7 @@
       if (act) {
         ctx.save();
         ctx.fillStyle = '#fef08a';
-        App.UI.roundRect(ctx, sideX + 11, by + 10, 3.5, 20, 2);
+        App.UI.roundRect(ctx, sideX + 12, by + 13, 4, 28, 2);
         ctx.fill();
         ctx.restore();
       }
@@ -299,56 +320,63 @@
           lineWidth: 1,
         });
 
+        // 左侧 1:1 正方形原画景窗（152×152，端正大方绝不变扁）
         const art = App.Assets.get(ART_KEY[mode]) || App.Assets.get(isXian ? 'tower_pagoda' : 'dungeon_chaos');
-        const ix = x + 12, iy = y + 12, iw = w - 24, ih = 136;
+        const artSz = 152;
+        const ix = x + 14, iy = y + 14;
         ctx.save();
-        App.UI.roundRect(ctx, ix, iy, iw, ih, 9);
+        App.UI.roundRect(ctx, ix, iy, artSz, artSz, 10);
         ctx.clip();
-        if (art) ctx.drawImage(art, ix, iy, iw, ih);
-        else { ctx.fillStyle = isXian ? '#164e63' : '#4a044e'; ctx.fillRect(ix, iy, iw, ih); }
-        const ig = ctx.createLinearGradient(ix, iy + 36, ix, iy + ih);
-        ig.addColorStop(0, 'rgba(0,0,0,0)');
-        ig.addColorStop(1, isXian ? 'rgba(6, 24, 34, 0.90)' : 'rgba(28, 6, 30, 0.90)');
-        ctx.fillStyle = ig;
-        ctx.fillRect(ix, iy, iw, ih);
+        if (art) drawImageCover(ctx, art, ix, iy, artSz, artSz);
+        else { ctx.fillStyle = isXian ? '#164e63' : '#4a044e'; ctx.fillRect(ix, iy, artSz, artSz); }
         ctx.restore();
 
-        // 神兽神魔副本：在横幅中央叠绘镇坛神兽立绘圆章，一眼区分于名将渡劫副本
+        // 神兽神魔副本：在方图右下角叠绘镇坛神兽圆章
         if (isBeastTab) {
           const bossBid = isXian ? 'qinglong' : 'baihu';
-          App.Portraits.drawBeastPortrait(ctx, bossBid, x + w / 2 - 28, iy + 18, 56, {
-            radius: 28, border: isXian ? '#67e8f9' : '#f472b6', lineWidth: 2.2, raw: true, ascend: isXian ? 'xian' : 'mo',
+          App.Portraits.drawBeastPortrait(ctx, bossBid, ix + artSz - 54, iy + artSz - 54, 48, {
+            radius: 24, border: isXian ? '#67e8f9' : '#f472b6', lineWidth: 2, raw: true, ascend: isXian ? 'xian' : 'mo',
           });
         }
 
         ctx.save();
-        App.UI.roundRect(ctx, ix, iy, iw, ih, 9);
+        App.UI.roundRect(ctx, ix, iy, artSz, artSz, 10);
         ctx.strokeStyle = isXian ? '#67e8f9' : '#f472b6';
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.8;
         ctx.stroke();
 
+        // 右侧信息区：顶栏标签 + 标题 + 正文说明
+        const tx = ix + artSz + 14;
+        const tw = x + w - 14 - tx;
+
         ctx.fillStyle = 'rgba(10, 15, 28, 0.85)';
-        App.UI.roundRect(ctx, ix + 8, iy + 8, 118, 22, 6);
+        App.UI.roundRect(ctx, tx, iy, 114, 24, 6);
         ctx.fill();
         ctx.textAlign = 'center';
         ctx.fillStyle = '#fef08a';
-        ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-        ctx.fillText(`${rt.name} · 赏×${rt.rewardMult.toFixed(2)}`, ix + 67, iy + 23);
+        ctx.font = 'bold 10px "PingFang SC", sans-serif';
+        ctx.fillText(`${rt.name} · 赏×${rt.rewardMult.toFixed(2)}`, tx + 57, iy + 16, 108);
 
         ctx.fillStyle = cleared ? 'rgba(21, 128, 61, 0.90)' : 'rgba(120, 53, 15, 0.88)';
-        App.UI.roundRect(ctx, ix + iw - 96, iy + 8, 88, 22, 6);
+        App.UI.roundRect(ctx, tx + tw - 94, iy, 94, 24, 6);
         ctx.fill();
         ctx.fillStyle = cleared ? '#bbf7d0' : '#fde68a';
-        ctx.fillText(cleared ? '★ 已证道通关' : '待首通证道', ix + iw - 52, iy + 23);
+        ctx.fillText(cleared ? '★ 已证道通关' : '待首通证道', tx + tw - 47, iy + 16, 88);
 
+        ctx.textAlign = 'left';
         ctx.fillStyle = isXian ? '#a5f3fc' : '#fbcfe8';
-        ctx.font = 'bold 19px "PingFang SC", serif';
-        ctx.fillText(cfg.name, x + w / 2, iy + ih - 14);
+        ctx.font = 'bold 17px "PingFang SC", serif';
+        ctx.fillText(cfg.name, tx, iy + 48, tw);
 
         ctx.fillStyle = '#f1f5f9';
-        ctx.font = '12px "PingFang SC", sans-serif';
-        App.UI.drawWrappedText(ctx, cfg.desc || '', x + w / 2, y + 174, w - 36, 17, 'center');
+        ctx.font = '10.5px "PingFang SC", sans-serif';
+        const descLines = App.UI.wrapLinesCached(ctx, cfg.desc || '', tw).slice(0, 4);
+        descLines.forEach((ln, li) => {
+          ctx.fillText(ln, tx, iy + 74 + li * 21, tw);
+        });
 
+        // 下半区通宽：特性条 + 库存条 + 推荐战力
+        ctx.textAlign = 'center';
         ctx.fillStyle = isXian ? '#67e8f9' : '#f472b6';
         ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
         ctx.fillText(
@@ -359,19 +387,19 @@
             : (isXian
               ? '✦ 成神飞升（等级.神）：三维暴涨 + 高额免伤 + 绝技增伤 + 开局神力'
               : '✦ 成魔觉醒（等级.魔）：三维暴涨 + 毁灭暴伤 + 嗜血吸取 + 狂暴攻速'),
-          x + w / 2, y + 228, w - 28
+          x + w / 2, y + 198, w - 28
         );
 
         ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
-        App.UI.roundRect(ctx, x + 16, y + 246, w - 32, 34, 8);
+        App.UI.roundRect(ctx, x + 14, y + 220, w - 28, 38, 8);
         ctx.fill();
         ctx.fillStyle = '#fef08a';
         ctx.font = 'bold 12px "PingFang SC", sans-serif';
-        ctx.fillText(`库存：【${pillName}】×${pillCnt}   ·   【${subName}】×${subCnt}`, x + w / 2, y + 268);
+        ctx.fillText(`库存：【${pillName}】×${pillCnt}   ·   【${subName}】×${subCnt}`, x + w / 2, y + 244, w - 40);
 
         ctx.fillStyle = canBeat ? '#86efac' : '#fca5a5';
-        ctx.font = 'bold 12px "PingFang SC", sans-serif';
-        ctx.fillText(`推荐战力 ${recPower}   |   今日余 ${left}/${cfg.dailyLimit || 3} 次`, x + w / 2, y + 306);
+        ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
+        ctx.fillText(`推荐战力 ${recPower}   |   今日余 ${left}/${cfg.dailyLimit || 3} 次`, x + w / 2, y + 288);
         ctx.restore();
 
         const mainBtnLabel = lordLocked
@@ -387,7 +415,10 @@
             ? (bestBeastLv > 0 ? `当前最高 Lv.${bestBeastLv}·${bestBeastStar}★` : '需先收服并培养神兽')
             : undefined);
 
-        App.UI.drawButton(ctx, x + 16, y + h - 68, 262, 50, mainBtnLabel, {
+        const btnGap = 10;
+        const btn1W = Math.floor((w - 32 - btnGap) * 0.64);
+        const btn2W = w - 32 - btnGap - btn1W;
+        App.UI.drawButton(ctx, x + 16, y + h - 68, btn1W, 52, mainBtnLabel, {
           r: 10,
           grad: locked ? ['#475569', '#334155'] : (isXian ? ['#0284c7', '#0f4c5c'] : ['#be185d', '#7c2d12']),
           border: locked ? '#94a3b8' : '#fef08a',
@@ -402,7 +433,7 @@
           start(mode, cfg);
         });
 
-        App.UI.drawButton(ctx, x + 288, y + h - 68, 132, 50, isBeastTab ? '去万兽栏飞升' : '去名将营飞升', {
+        App.UI.drawButton(ctx, x + 16 + btn1W + btnGap, y + h - 68, btn2W, 52, isBeastTab ? '去万兽栏飞升' : '去名将营飞升', {
           r: 10,
           grad: ['#d97706', '#92400e'],
           border: '#fde68a',
@@ -448,65 +479,71 @@
       App.UI.drawPanel(ctx, x, y, cw, ch, { r: 12, bg: mode === 'bazhen' ? '#2b180c' : '#32190b', border: mode === 'bazhen' ? '#d4a34b' : '#c28538', lineWidth: 1.8 });
       App.UI.drawPanel(ctx, x + 3, y + 3, cw - 6, ch - 6, { r: 9, bg: mode === 'bazhen' ? '#1f1108' : '#261207', border: 'rgba(254, 240, 138, 0.20)', lineWidth: 1 });
 
-      // 左侧手绘秘境景窗 (112 × 174)
+      // 左侧 1:1 正方形手绘景窗 (116 × 116) + 上方阶位签 + 下方副标题签
       const art = App.Assets.get(cfg.imgKey || ART_KEY[mode] || 'dungeon_tomb');
-      const ix = x + 9, iy = y + 11, iw = 112, ih = ch - 22;
+      const artSz = 116;
+      const ix = x + 10, iy = y + 38;
       ctx.save();
-      App.UI.roundRect(ctx, ix, iy, iw, ih, 8);
-      ctx.clip();
-      if (art) {
-        ctx.drawImage(art, ix, iy, iw, ih);
-      } else {
-        ctx.fillStyle = '#451a03';
-        ctx.fillRect(ix, iy, iw, ih);
-      }
-      const ig = ctx.createLinearGradient(ix, iy + ih * 0.45, ix, iy + ih);
-      ig.addColorStop(0, 'rgba(0,0,0,0)');
-      ig.addColorStop(1, 'rgba(18, 8, 3, 0.90)');
-      ctx.fillStyle = ig;
-      ctx.fillRect(ix, iy, iw, ih);
-      ctx.restore();
-
-      ctx.save();
-      App.UI.roundRect(ctx, ix, iy, iw, ih, 8);
-      ctx.strokeStyle = mode === 'bazhen' ? '#d4a34b' : '#d97706';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-
-      ctx.fillStyle = mode === 'bazhen' ? 'rgba(120, 53, 15, 0.92)' : 'rgba(120, 53, 15, 0.92)';
-      App.UI.roundRect(ctx, ix + 4, iy + 4, iw - 8, 20, 5);
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.92)';
+      App.UI.roundRect(ctx, ix, y + 10, artSz, 22, 5);
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fef08a';
       ctx.font = 'bold 9.5px "PingFang SC", sans-serif';
-      ctx.fillText(locked ? `Lv.${cfg.unlockLordLv}开启` : (mode === 'bazhen' ? '2.0深度肉鸽 · 12重沙盘' : `${rt.name} · 赏×${rt.rewardMult.toFixed(2)}`), ix + iw / 2, iy + 17.5);
+      ctx.fillText(locked ? `Lv.${cfg.unlockLordLv}开启` : (mode === 'bazhen' ? '肉鸽 · 12重沙盘' : `${rt.name} · 赏×${rt.rewardMult.toFixed(2)}`), ix + artSz / 2, y + 25, artSz - 6);
+
+      App.UI.roundRect(ctx, ix, iy, artSz, artSz, 8);
+      ctx.clip();
+      if (art) {
+        drawImageCover(ctx, art, ix, iy, artSz, artSz);
+      } else {
+        ctx.fillStyle = '#451a03';
+        ctx.fillRect(ix, iy, artSz, artSz);
+      }
+      ctx.restore();
+
+      ctx.save();
+      App.UI.roundRect(ctx, ix, iy, artSz, artSz, 8);
+      ctx.strokeStyle = mode === 'bazhen' ? '#d4a34b' : '#d97706';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
 
       if (sub) {
+        ctx.fillStyle = 'rgba(18, 8, 3, 0.78)';
+        App.UI.roundRect(ctx, ix, iy + artSz + 6, artSz, 24, 6);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(212, 163, 75, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.textAlign = 'center';
         ctx.fillStyle = '#fde68a';
         ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-        ctx.fillText(sub.slice(0, 7), ix + iw / 2, iy + ih - 9);
+        ctx.fillText(sub.slice(0, 7), ix + artSz / 2, iy + artSz + 22, artSz - 8);
       }
 
-      // 右侧信息区
-      const rx = x + 130, rw = cw - 140;
+      // 右侧信息区（限制 3 行避免与下方战力条重叠）
+      const rx = x + 136, rw = cw - 146;
       ctx.textAlign = 'left';
       ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 15.5px "PingFang SC", serif';
-      ctx.fillText(title, rx, y + 30);
+      ctx.font = 'bold 15px "PingFang SC", serif';
+      ctx.fillText(title, rx, y + 28, rw);
 
-      ctx.fillStyle = '#e7d5b8';
-      ctx.font = '11px "PingFang SC", sans-serif';
-      App.UI.drawWrappedText(ctx, cfg.desc || '', rx, y + 52, rw, 15.5, 'left');
+      ctx.fillStyle = '#f3e5cd';
+      ctx.font = '10.5px "PingFang SC", sans-serif';
+      const dLines = App.UI.wrapLinesCached(ctx, cfg.desc || '', rw).slice(0, 3);
+      dLines.forEach((ln, li) => {
+        ctx.fillText(ln, rx, y + 51 + li * 20, rw);
+      });
 
       ctx.fillStyle = 'rgba(15, 7, 3, 0.68)';
-      App.UI.roundRect(ctx, rx, y + 106, rw, 30, 6);
+      App.UI.roundRect(ctx, rx, y + 124, rw, 30, 6);
       ctx.fill();
       ctx.fillStyle = canBeat ? '#86efac' : '#fca5a5';
-      ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
-      ctx.fillText(`战力 ${recPower}`, rx + 7, y + 125);
+      ctx.font = 'bold 10px "PingFang SC", sans-serif';
+      ctx.fillText(`战力 ${recPower}`, rx + 6, y + 143, Math.floor(rw * 0.52));
       ctx.textAlign = 'right';
       ctx.fillStyle = '#fde68a';
-      ctx.fillText(`余 ${left}/${cfg.dailyLimit || 2} 次`, rx + rw - 7, y + 125);
+      ctx.fillText(`余 ${left}/${cfg.dailyLimit || 2}`, rx + rw - 6, y + 143, Math.floor(rw * 0.40));
       ctx.restore();
 
       const fourSymbols = C.FOUR_SYMBOL_BEAST_IDS || ['qinglong', 'zhuque', 'xuanwu', 'baihu'];

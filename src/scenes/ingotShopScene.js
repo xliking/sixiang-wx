@@ -351,19 +351,19 @@
         ctx.restore();
       }
 
-      // 居中商品圣名 + 单行精炼效用胶囊（告别密集文字块）
+      // 居中商品圣名 + 单行精炼效用胶囊（大字号清晰展示）
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = of.sold ? '#94a3b8' : acc.titleCol;
-      ctx.font = 'bold 13px "PingFang SC", serif';
-      ctx.fillText(fitSingleLine(ctx, of.title, cardW - 20), midX, cy + 116);
+      ctx.font = 'bold 14.5px "PingFang SC", serif';
+      ctx.fillText(fitSingleLine(ctx, of.title, cardW - 18), midX, cy + 115);
 
       ctx.fillStyle = 'rgba(10, 4, 20, 0.55)';
-      App.UI.roundRect(ctx, cx + 10, cy + 125, cardW - 20, 21, 6);
+      App.UI.roundRect(ctx, cx + 8, cy + 124, cardW - 16, 24, 6);
       ctx.fill();
       ctx.fillStyle = of.sold ? '#64748b' : acc.descCol;
-      ctx.font = '10px "PingFang SC", sans-serif';
-      ctx.fillText(fitSingleLine(ctx, of.desc, cardW - 28), midX, cy + 139);
+      ctx.font = '12px "PingFang SC", sans-serif';
+      ctx.fillText(fitSingleLine(ctx, of.desc, cardW - 24), midX, cy + 140);
       ctx.restore();
 
       // 底部皇家元宝购入按钮（仅在可视裁剪区内注册点击，防滚动误触）
@@ -380,7 +380,7 @@
         bg: of.sold ? '#334155' : undefined,
         border: of.sold ? '#64748b' : (canAfford ? '#fef08a' : '#f87171'),
         color: of.sold ? '#cbd5e1' : (canAfford ? '#fffbeb' : '#fecaca'),
-        fontSize: 11.5,
+        fontSize: 12.5,
         disabled: of.sold || !btnInView,
       }, btnInView ? () => {
         if (!canAfford) {

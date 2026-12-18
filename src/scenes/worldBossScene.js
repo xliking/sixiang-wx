@@ -115,52 +115,74 @@
 
   function render(ctx) {
     const W = App.Platform.LOGICAL_W, H = App.Platform.LOGICAL_H;
-    ctx.fillStyle = '#180b07';
-    App.Platform.fillScreen(ctx);
+    const safe = App.Platform.getSafeBounds
+      ? App.Platform.getSafeBounds()
+      : { panelLeft: 14, panelRight: W - 14, panelW: W - 28, centerX: W / 2 };
+    const PL = safe.panelLeft, PW = safe.panelW;
+
+    App.UI.drawSceneBackdrop(ctx, ['bg_battle_chibi', 'bg_battle', 'bg_map'], {
+      baseColor: '#180906',
+      alpha: 0.44,
+      topTint: 'rgba(26, 8, 5, 0.72)',
+      midTint: 'rgba(34, 11, 7, 0.54)',
+      botTint: 'rgba(16, 6, 4, 0.86)',
+    });
     App.Scenes.map.drawTopBar(ctx);
 
-    App.UI.drawPanel(ctx, 16, 58, W - 32, 474, { r: 14, bg: '#2c150e', border: '#d97706', lineWidth: 2 });
-    App.UI.drawPanel(ctx, 26, 66, W - 52, 42, { r: 10, bg: '#1c0a06', border: '#b45309', lineWidth: 1.6 });
+    const topY = 58, totalH = 472;
+    const hdrH = 44;
+    App.UI.drawPanel(ctx, PL, topY, PW, hdrH, { r: 10, bg: 'rgba(32, 11, 7, 0.94)', border: '#d97706', lineWidth: 1.6 });
 
     ctx.save();
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fef08a'; ctx.font = 'bold 16.5px "PingFang SC", serif';
-    ctx.fillText('世界BOSS · 全服共讨', 42, 87);
+    ctx.fillText('🔥 世界BOSS · 全服共讨', PL + 16, topY + hdrH / 2);
     ctx.fillStyle = '#fde68a'; ctx.font = '12px "PingFang SC", sans-serif';
-    ctx.fillText(info ? `开启时段：${info.windowText}` : '', 228, 87, 460);
+    ctx.fillText(info ? `开启时段：${info.windowText}` : '', PL + 216, topY + hdrH / 2, Math.max(180, PW - 400));
     ctx.restore();
 
     const wbSubCnt = (App.API && App.API.getSubscribeQuota) ? App.API.getSubscribeQuota('boss_rank') : 0;
-    App.UI.drawButton(ctx, W - 188, 72, 112, 30, wbSubCnt > 0 ? `已订结算(${wbSubCnt})` : '排名结算提醒', {
+    App.UI.drawButton(ctx, PL + PW - 166, topY + 7, 114, 30, wbSubCnt > 0 ? `已订结算(${wbSubCnt})` : '排名结算提醒', {
       r: 8, grad: wbSubCnt > 0 ? ['#15803d', '#166534'] : ['#b45309', '#78350f'], border: '#fde047', fontSize: 11.5,
     }, () => {
       if (App.API && App.API.subscribeNotice) App.API.subscribeNotice('boss_rank');
     });
-    App.UI.drawCloseButton(ctx, W - 66, 71, 32, () => App.Main.goScene('map'));
+    App.UI.drawCloseButton(ctx, PL + PW - 42, topY + 6, 32, () => App.Main.goScene('map'));
 
+    const bodyY = topY + hdrH + 10;
+    const bodyH = totalH - hdrH - 10;
     if (!info) {
-      App.UI.drawPanelLoading(ctx, W / 2, 300, '正在探查魔神踪迹…');
+      App.UI.drawPanel(ctx, PL, bodyY, PW, bodyH, { r: 12, bg: 'rgba(40, 17, 11, 0.92)', border: '#b45309', lineWidth: 1.5 });
+      App.UI.drawPanelLoading(ctx, PL + PW / 2, bodyY + bodyH / 2, '正在探查魔神踪迹…');
       return;
     }
 
-    drawBossCard(ctx, info, 26, 118, 330, 402, {
+    const gap = 12;
+    const w1 = Math.round((PW - gap * 2) * 0.36);
+    const w2 = Math.round((PW - gap * 2) * 0.33);
+    const w3 = PW - gap * 2 - w1 - w2;
+    const x1 = PL;
+    const x2 = x1 + w1 + gap;
+    const x3 = x2 + w2 + gap;
+
+    drawBossCard(ctx, info, x1, bodyY, w1, bodyH, {
       active: info.open,
       statusText: info.open ? (info.killer ? `已被【${info.killer}】完成最后一击` : '魔神降临，全服共讨！') : '魔神尚未降临',
       mode: 'worldboss', backScene: 'worldBoss', reload: load,
     });
-    drawBoard(ctx, info.open ? info : { top: [], myRank: 0 }, 366, 118, 290, 402, '本场伤害榜');
+    drawBoard(ctx, info.open ? info : { top: [], myRank: 0 }, x2, bodyY, w2, bodyH, '本场伤害榜');
 
-    App.UI.drawPanel(ctx, 666, 118, 268, 402, { r: 10, bg: '#2c150e', border: '#b45309', lineWidth: 1.4 });
+    App.UI.drawPanel(ctx, x3, bodyY, w3, bodyH, { r: 12, bg: 'rgba(40, 17, 11, 0.92)', border: '#b45309', lineWidth: 1.5 });
     ctx.save();
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#fef08a'; ctx.font = 'bold 14px "PingFang SC", serif';
-    ctx.fillText('伤害排名奖励（邮件发放）', 680, 144);
-    let ry = 174;
+    ctx.fillStyle = '#fef08a'; ctx.font = 'bold 14.5px "PingFang SC", serif';
+    ctx.fillText('🏆 伤害排名奖励（邮件发放）', x3 + 14, bodyY + 26);
+    let ry = bodyY + 58;
     (info.rankRewards || []).forEach((t) => {
       ctx.fillStyle = '#fde047'; ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
-      ctx.fillText(t.label, 680, ry);
+      ctx.fillText(t.label, x3 + 14, ry);
       ctx.fillStyle = '#e7cfa8'; ctx.font = '11.5px "PingFang SC", sans-serif';
-      ry = App.UI.drawWrappedText(ctx, (t.rewards || []).join(' · '), 680, ry + 19, 240, 17, 'left') + 11;
+      ry = App.UI.drawWrappedText(ctx, (t.rewards || []).join(' · '), x3 + 14, ry + 19, w3 - 28, 17, 'left') + 12;
     });
     ctx.restore();
   }

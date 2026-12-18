@@ -60,27 +60,27 @@
     App.Scenes.map.drawTopBar(ctx);
 
     // ================= 左侧竖排阶位筛选栏 =================
-    const sideX = PX, sideW = 138, panelY = 58, panelH = 474;
+    const sideX = PX, sideW = 158, panelY = 58, panelH = 474;
     App.UI.drawPanel(ctx, sideX, panelY, sideW, panelH, { r: 12, bg: '#211008', border: '#d97706', lineWidth: 1.8 });
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 14px "PingFang SC", serif';
-    ctx.fillText('万兽秘境', sideX + sideW / 2, panelY + 24);
+    ctx.font = 'bold 15px "PingFang SC", serif';
+    ctx.fillText('万兽秘境', sideX + sideW / 2, panelY + 25);
     ctx.fillStyle = '#7dd3fc';
-    ctx.font = '10px "PingFang SC", sans-serif';
-    ctx.fillText(`索 ${st.ropes || 0} · 金索 ${st.goldRopes || 0}`, sideX + sideW / 2, panelY + 41);
+    ctx.font = '10.5px "PingFang SC", sans-serif';
+    ctx.fillText(`索 ${st.ropes || 0} · 金索 ${st.goldRopes || 0}`, sideX + sideW / 2, panelY + 45, sideW - 12);
     ctx.restore();
 
     TIER_TABS.forEach((tb, idx) => {
       const isCur = activeTier === tb.id;
-      const by = panelY + 54 + idx * 46;
-      App.UI.drawButton(ctx, sideX + 8, by, sideW - 16, 38, tb.label, {
-        r: 8,
+      const by = panelY + 60 + idx * 64;
+      App.UI.drawButton(ctx, sideX + 8, by, sideW - 16, 54, tb.label, {
+        r: 9,
         grad: isCur ? ['#d97706', '#92400e'] : ['#180b06', '#120804'],
-        border: isCur ? '#fef08a' : 'rgba(217, 119, 6, 0.42)',
+        border: isCur ? '#fef08a' : 'rgba(217, 119, 6, 0.48)',
         color: isCur ? '#fffbeb' : '#e7d5b8',
-        fontSize: 12,
+        fontSize: 13.5,
       }, () => {
         if (activeTier !== tb.id) {
           activeTier = tb.id;
@@ -90,14 +90,14 @@
       if (isCur) {
         ctx.save();
         ctx.fillStyle = '#fef08a';
-        App.UI.roundRect(ctx, sideX + 11, by + 9, 3.5, 20, 2);
+        App.UI.roundRect(ctx, sideX + 12, by + 13, 4, 28, 2);
         ctx.fill();
         ctx.restore();
       }
     });
 
-    App.UI.drawButton(ctx, sideX + 8, panelY + panelH - 48, sideW - 16, 38, '前往四象兽栏', {
-      r: 8, grad: ['#0f766e', '#115e59'], border: '#99f6e4', fontSize: 11.5,
+    App.UI.drawButton(ctx, sideX + 8, panelY + panelH - 62, sideW - 16, 52, '前往四象兽栏', {
+      r: 9, grad: ['#0f766e', '#115e59'], border: '#99f6e4', fontSize: 13,
     }, () => App.Main.goScene('beast'));
 
     // ================= 右侧全高上下滚动神兽副本卡片网格（无分页！） =================
@@ -234,13 +234,13 @@
         ctx.fillText(`捕获率 ${Math.round((bCfg.baseCatchRate || 0.25) * 100)}% (金索翻倍)`, midX, statusY + 10);
       }
 
-      // 神兽圣名 + 绝技展示框
+      // 神兽圣名 + 绝技展示框（拉开标题与白色正文间距，清爽不粘连）
       ctx.fillStyle = cardUnlocked ? bCfg.glow : '#d6d3d1';
-      ctx.font = 'bold 19px "PingFang SC", serif';
-      ctx.fillText(bCfg.name, midX, cy + 184);
+      ctx.font = 'bold 18px "PingFang SC", serif';
+      ctx.fillText(bCfg.name, midX, cy + 182);
 
       ctx.fillStyle = 'rgba(8, 4, 2, 0.65)';
-      App.UI.roundRect(ctx, cx + 10, cy + 198, cardW - 20, 66, 8);
+      App.UI.roundRect(ctx, cx + 10, cy + 195, cardW - 20, 74, 8);
       ctx.fill();
       ctx.strokeStyle = 'rgba(251, 191, 36, 0.22)';
       ctx.lineWidth = 1;
@@ -248,12 +248,12 @@
 
       ctx.fillStyle = '#fef08a';
       ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
-      ctx.fillText(`✦ 绝技【${bCfg.skillName}】`, midX, cy + 213);
+      ctx.fillText(`✦ 绝技【${bCfg.skillName}】`, midX, cy + 211);
 
       ctx.fillStyle = '#e2e8f0';
-      ctx.font = '10px "PingFang SC", sans-serif';
+      ctx.font = '9.5px "PingFang SC", sans-serif';
       ctx.textBaseline = 'alphabetic';
-      App.UI.drawWrappedText(ctx, bCfg.skillDesc || '', midX, cy + 232, cardW - 30, 14, 'center');
+      App.UI.drawWrappedText(ctx, bCfg.skillDesc || '', midX, cy + 237, cardW - 28, 17, 'center');
 
       // 必掉神兽金装与推荐战力条
       const dropTpl = d.fixedDrop && App.Config.EQUIP_TEMPLATES ? App.Config.EQUIP_TEMPLATES[d.fixedDrop] : null;

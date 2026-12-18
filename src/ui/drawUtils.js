@@ -105,6 +105,11 @@
     return toasts.length > 0 || activeLoads.length > 0 || exchangeModalOpen || !!rewardModalState || !!(App.Compliance && App.Compliance.isOpen());
   }
 
+  function hasAnimatedOverlay() {
+    return activeLoads.length > 0 || toasts.some(t => t.life < 0.5) ||
+      !!(rewardModalState && Date.now() - rewardModalState.openedAt < 600);
+  }
+
   function clearHits() { hitBoxes.length = 0; }
 
   function addHit(x, y, w, h, onClick, meta) {
@@ -498,7 +503,7 @@
       ctx.textBaseline = 'middle';
       if (showLabel) {
         const maxTw = Math.max(16, w - spR * 2 - 18);
-        const tw = Math.min(maxTw, ctx.measureText(showLabel).width);
+        const tw = Math.min(maxTw, measureTextCached(ctx, showLabel));
         const startX = x + (w - (spR * 2 + 7 + tw)) / 2;
         drawSpinner(ctx, startX + spR, y + h / 2 + (o.subText ? -5 : 0), spR, '#fef08a');
         ctx.fillText(showLabel, startX + spR * 2 + 7, y + h / 2 + (o.subText ? -5 : 0.5), maxTw);
@@ -513,7 +518,9 @@
       }
     } else {
       const fgCol = isDisabled ? '#d6d3d1' : (o.color || '#fffbeb');
-      const textY = y + h / 2 + (o.subText ? -6 : 0.5);
+      const subOffsetTop = h >= 48 ? -9 : -7;
+      const subOffsetBot = h >= 48 ? 11.5 : 9.5;
+      const textY = y + h / 2 + (o.subText ? subOffsetTop : 0.5);
       ctx.fillStyle = fgCol;
       ctx.font = `bold ${o.fontSize || 13}px "PingFang SC", "Microsoft YaHei", sans-serif`;
       ctx.textBaseline = 'middle';
@@ -521,7 +528,7 @@
       if (o.icon && w >= 56) {
         const iconR = Math.min(6.2, Math.max(4.6, (o.fontSize || 12) * 0.46));
         const maxTw = Math.max(16, w - iconR * 2 - 15);
-        const tw = Math.min(maxTw, ctx.measureText(cleanText).width);
+        const tw = Math.min(maxTw, measureTextCached(ctx, cleanText));
         const startX = x + (w - (iconR * 2 + 5 + tw)) / 2;
         drawVectorBtnGlyph(ctx, o.icon, startX + iconR, textY - 0.5, iconR, fgCol);
         ctx.textAlign = 'left';
@@ -553,7 +560,7 @@
         ctx.textAlign = 'center';
         ctx.font = '10px "PingFang SC", sans-serif';
         ctx.fillStyle = o.subColor || '#fde68a';
-        ctx.fillText(o.subText, x + w / 2, y + h / 2 + 9, Math.max(16, w - 10));
+        ctx.fillText(o.subText, x + w / 2, y + h / 2 + subOffsetBot, Math.max(16, w - 10));
       }
     }
     ctx.restore();
@@ -671,18 +678,20 @@
 
   function drawBar(ctx, x, y, w, h, ratio, fillColor, bgColor) {
     const r = Math.max(0, Math.min(1, ratio));
+    const radius = Math.min(4, h / 2);
     ctx.save();
-    roundRect(ctx, x, y, w, h, Math.min(4, h / 2));
+    roundRect(ctx, x, y, w, h, radius);
     ctx.fillStyle = bgColor || 'rgba(0,0,0,0.58)';
     ctx.fill();
     if (r > 0.01) {
-      roundRect(ctx, x, y, Math.max(h, w * r), h, Math.min(4, h / 2));
+      const filled = Math.max(h, w * r);
+      if (filled !== w) roundRect(ctx, x, y, filled, h, radius);
       ctx.fillStyle = fillColor;
       ctx.fill();
+      if (filled !== w) roundRect(ctx, x, y, w, h, radius);
     }
     ctx.strokeStyle = 'rgba(0,0,0,0.45)';
     ctx.lineWidth = 0.8;
-    roundRect(ctx, x, y, w, h, Math.min(4, h / 2));
     ctx.stroke();
     ctx.restore();
   }
@@ -715,13 +724,15 @@
 
   function drawWrappedText(ctx, text, x, y, maxW, lineH, align) {
     ctx.textAlign = align || 'left';
+    const fm = /(\d+(?:\.\d+)?)px\b/.exec(ctx.font || '');
+    const effLineH = fm ? Math.max(lineH, Math.ceil(parseFloat(fm[1]) * 1.18)) : lineH;
     const lines = wrapLinesCached(ctx, text, maxW);
     let cy = y;
     for (let i = 0; i < lines.length; i++) {
       ctx.fillText(lines[i], x, cy);
-      if (i < lines.length - 1) cy += lineH;
+      if (i < lines.length - 1) cy += effLineH;
     }
-    return cy + lineH;
+    return cy + effLineH;
   }
 
   // 微信真机系统键盘输入顶栏浮层（位于屏幕上方，不被底部软键盘遮挡）
@@ -910,7 +921,7 @@
     // 数值文字展示
     const showPlus = !!o.plusBadge && (!App.Config || !App.Config.isAdEnabled || App.Config.isAdEnabled());
     ctx.fillStyle = o.color || '#fef3c7';
-    ctx.font = `bold ${o.fontSize || 11}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+    ctx.font = `bold ${o.fontSize || 12}px "PingFang SC", "Microsoft YaHei", sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     const resMaxW = Math.max(16, w - iconSz - (showPlus ? 24 : 8));
@@ -1940,14 +1951,50 @@
     drawSide(rx, false, cur < total - 1, cur + 1);
   }
 
+  /** 全屏三国主题画卷背景（自动铺满全面屏左右视口，消除土黄/纯黑留白） */
+  function drawSceneBackdrop(ctx, bgKeys, opts) {
+    const o = opts || {};
+    const W = App.Platform.LOGICAL_W || 960;
+    const H = App.Platform.LOGICAL_H || 540;
+    const vp = App.Platform.getViewport ? App.Platform.getViewport() : { left: 0, top: 0, width: W, height: H };
+    ctx.save();
+    ctx.fillStyle = o.baseColor || '#1b0f0a';
+    App.Platform.fillScreen(ctx);
+
+    const keys = Array.isArray(bgKeys) ? bgKeys : [bgKeys];
+    let img = null;
+    if (App.Assets && App.Assets.get) {
+      for (let i = 0; i < keys.length; i++) {
+        const cand = App.Assets.get(keys[i]);
+        if (cand && cand.width) { img = cand; break; }
+      }
+    }
+    if (img) {
+      const sc = Math.max(vp.width / img.width, vp.height / img.height);
+      const dw = img.width * sc;
+      const dh = img.height * sc;
+      ctx.globalAlpha = o.alpha != null ? o.alpha : 0.45;
+      ctx.drawImage(img, vp.left + (vp.width - dw) / 2, vp.top + (vp.height - dh) / 2, dw, dh);
+      ctx.globalAlpha = 1;
+    }
+
+    const grad = ctx.createLinearGradient(0, vp.top, 0, vp.top + vp.height);
+    grad.addColorStop(0, o.topTint || 'rgba(24, 12, 6, 0.72)');
+    grad.addColorStop(0.5, o.midTint || 'rgba(32, 16, 8, 0.48)');
+    grad.addColorStop(1, o.botTint || 'rgba(18, 9, 5, 0.82)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(vp.left, vp.top, vp.width, vp.height);
+    ctx.restore();
+  }
+
   App.UI = {
     clearHits, addHit, getGuideHit, dispatchClick, showToast, updateToasts, drawToasts,
-    beginLoading, endLoading, isActionLoading, hasActiveOverlay, drawSpinner, drawPanelLoading, drawLoadingOverlay,
+    beginLoading, endLoading, isActionLoading, hasActiveOverlay, hasAnimatedOverlay, drawSpinner, drawPanelLoading, drawLoadingOverlay,
     openExchangeModal, closeExchangeModal, drawExchangeModal,
     openRewardModal, closeRewardModal, isRewardModalOpen, drawRewardModal,
     measureTextCached, wrapLinesCached,
     roundRect, drawPanel, drawWoodHeader, drawButton, drawAdButton, drawBar, drawWrappedText, drawAdOverlay, drawInputOverlay,
     drawMiniIcon, drawResCapsule, drawSoundToggle, drawVectorGear, drawSettingsGearButton, drawPagination,
-    drawCloseButton, drawSidePageButtons,
+    drawCloseButton, drawSidePageButtons, drawSceneBackdrop,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
